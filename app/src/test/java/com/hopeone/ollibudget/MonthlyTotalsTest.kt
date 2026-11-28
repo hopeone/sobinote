@@ -1,0 +1,40 @@
+package com.hopeone.ollibudget
+
+import com.hopeone.ollibudget.data.BudgetEntry
+import com.hopeone.ollibudget.data.TransactionType
+import java.time.LocalDate
+import java.time.YearMonth
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class MonthlyTotalsTest {
+    private fun entry(type: TransactionType, date: String, amount: Long) =
+        BudgetEntry(type = type.code, day = LocalDate.parse(date).toEpochDay(), description = "테스트", amount = amount)
+
+    @Test
+    fun dailySalesAndOtherMonthsAreExcluded() {
+        val entries = listOf(
+            entry(TransactionType.SALES, "2026-11-01", 5_000),
+            entry(TransactionType.PURCHASE, "2026-11-30", 2_000),
+            entry(TransactionType.DAILY_SALES, "2026-11-01", 9_000),
+            entry(TransactionType.SALES, "2026-10-31", 7_000),
+            entry(TransactionType.PURCHASE, "2026-12-01", 8_000)
+        )
+        val totals = monthTotals(entries, YearMonth.of(2026, 11))
+        assertEquals(MonthTotals(5_000.toBigInteger(), 2_000.toBigInteger(), 9_000.toBigInteger()), totals)
+        assertEquals(3_000L.toBigInteger(), totals.balance)
+    }
+
+    @Test
+    fun emptyMonthAndNegativeBalances() {
+        val month = YearMonth.of(2026, 11)
+        assertEquals(MonthTotals(), monthTotals(emptyList(), month))
+        assertEquals((-1_000L).toBigInteger(), monthTotals(listOf(entry(TransactionType.PURCHASE, "2026-11-30", 1_000)), month).balance)
+    }
+    @Test
+    fun monthlySumCanExceedTheRangeOfOneTransaction() {
+        val month = YearMonth.of(2026, 11)
+        val a = entry(TransactionType.SALES, "2026-11-01", Long.MAX_VALUE)
+        assertEquals(Long.MAX_VALUE.toBigInteger() * 2.toBigInteger(), monthTotals(listOf(a, a), month).balance)
+    }
+}

@@ -1,0 +1,37 @@
+<resources>
+    <string name="app_name">OlliBudget</string>
+    <string name="entry_register_title">%1$s 등록</string>
+    <string name="entry_edit_title">%1$s 수정</string>
+    <string name="entry_choose_type">등록할 거래 유형</string>
+    <string name="entry_batch_title">일괄 입력</string>
+    <string name="entry_batch_action">수입·매출 일괄 입력</string>
+    <string name="entry_save">저장</string>
+    <string name="entry_save_and_continue">계속하기</string>
+    <string name="entry_cancel">취소</string>
+    <string name="entry_manage_categories">카테고리 관리</string>
+    <string name="entry_manage_methods">거래수단 관리</string>
+    <string name="entry_unclassified">미분류</string>
+    <string name="entry_amount_won">%1$s원</string>
+    <string name="management_drag_hint">손잡이를 길게 누른 채 끌어 순서를 바꾸세요.</string>
+    <string name="management_drag_label">%1$s 순서 변경</string>
+    <string name="management_move_up">위로 이동</string>
+    <string name="management_move_down">아래로 이동</string>
+    <string name="home_search">거래 검색</string>
+    <string name="home_settings">설정</string>
+    <string name="home_search_apply">검색</string>
+    <string name="home_search_clear">검색 초기화</string>
+    <string name="entry_back">뒤로가기</string>
+    <string name="entry_discard_title">입력 중인 거래에서 나가시겠습니까?</string>
+    <string name="entry_discard">나가기</string>
+    <string name="entry_stay">계속 입력</string>
+    <string name="entry_description">거래 내용</string>
+    <string name="entry_amount">금액</string>
+    <string name="entry_memo">메모</string>
+    <string name="receipt_thumbnail">영수증 원본 보기</string>
+    <string name="receipt_page">%1$d / %2$d</string>
+    <string name="receipt_load_error">사진을 불러올 수 없습니다.</string>
+    <string name="home_title">홈</string>
+    <string name="receipt_original">영수증 원본</string>
+    <string name="expense_attachment_count">%1$d장</string>
+    <string name="receipt_editor_attached">첨부사진 %1$d장 · 거래를 저장하면 목록에 표시됩니다.</string>
+</resources>
