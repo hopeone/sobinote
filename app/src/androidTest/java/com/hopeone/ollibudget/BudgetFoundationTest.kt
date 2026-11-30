@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -41,6 +42,21 @@ class BudgetFoundationTest {
         compose.onNodeWithTag("add-entry").assertDoesNotExist()
         compose.onNode(hasText("수입") and hasClickAction()).performClick()
         compose.onNodeWithTag("add-entry").assertExists()
+    }
+
+    @Test
+    fun todayReturnsHomeMonthAndUpdatesPreviouslyOpenedCalendar() {
+        val today = java.time.LocalDate.now()
+        compose.onNode(hasText("거래내역") and hasClickAction()).performClick()
+        compose.onNodeWithText("보기 · 일일").performClick()
+        compose.onNodeWithText("달력").performClick()
+        compose.onNodeWithText("이전 달").performClick()
+        compose.onNode(hasText("홈") and hasClickAction()).performClick()
+        compose.onNodeWithText("이전 달").performClick()
+        compose.onNodeWithText("오늘").performClick()
+        compose.onNodeWithText("${today.year}년 ${today.monthValue}월").assertExists()
+        compose.onNode(hasText("거래내역") and hasClickAction()).performClick()
+        compose.onNodeWithContentDescription(today.toString()).assertIsSelected()
     }
 
     @Test

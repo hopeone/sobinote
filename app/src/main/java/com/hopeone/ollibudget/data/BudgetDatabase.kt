@@ -4,8 +4,11 @@ import android.content.Context
 import androidx.room.*
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 
+// 저장 코드는 화면 이름과 독립적이다. 미수령 매출은 현금 흐름 합계에서 분리한다.
 enum class TransactionType(val code: String, val label: String) {
     // 기존 거래와 분류가 저장한 코드값을 유지한다.
     SALES("sales", "수입"), PURCHASE("purchase", "지출"), DAILY_SALES("daily_sales", "매출")
@@ -36,6 +39,7 @@ data class Vendor(
     val active: Boolean = true
 )
 
+// 거래는 분류·거래수단·거래처의 키를 참조한다. 사진 원본은 파일에 두고 이름만 기록한다.
 @Entity(
     tableName = "entries",
     foreignKeys = [
@@ -137,6 +141,19 @@ interface BudgetDao {
 )
 abstract class BudgetDatabase : RoomDatabase() {
     abstract fun budgetDao(): BudgetDao
+
+    // 개발 도구가 실제로 생성해 기록한 ID만 지운다. 문구나 금액으로 사용자 거래를 추정하지 않는다.
+    internal suspend fun removeLegacySamples() = withContext(Dispatchers.IO) {
+        withTransaction {
+            val sql = openHelper.writableDatabase
+            val tracked = sql.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='debug_sample_entry_ids'")
+                .use { it.moveToFirst() }
+            if (tracked) {
+                sql.execSQL("DELETE FROM entries WHERE id IN (SELECT id FROM debug_sample_entry_ids)")
+                sql.execSQL("DROP TABLE debug_sample_entry_ids")
+            }
+        }
+    }
 
     companion object {
         @Volatile private var instance: BudgetDatabase? = null

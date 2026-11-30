@@ -14,7 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -131,65 +133,91 @@ internal fun EntryEditor(
             vendorId = vendorId, memo = memo.text.toString().trim(), receiptName = attachment, savedAt = entry?.savedAt
         ), keepOpen)
     }
-    // 키패드 영역을 제외한 뒤 폼을 스크롤해 현재 입력란과 저장 버튼에 접근할 수 있게 한다.
+    val topFields = fields.filter { it == EntryField.DATE || it == EntryField.CATEGORY || it == EntryField.PAYMENT }
+    val actionsEnabled = !busy && !importing && outcome == null
+
+    // 글자가 큰 좁은 창에서는 같은 순서로 세로 배치해 버튼이 겹치지 않게 한다.
+    val renderTopField: @Composable (EntryField, Modifier) -> Unit = { field, modifier ->
+        when (field) {
+            EntryField.DATE -> {
+                val selectedDate = LocalDate.ofEpochDay(day)
+                DateField(day, trigger = { open ->
+                    EntryHeaderButton(
+                        stringResource(R.string.entry_date),
+                        stringResource(R.string.entry_short_date, selectedDate.monthValue, selectedDate.dayOfMonth),
+                        modifier, actionsEnabled, open
+                    )
+                }) { day = it }
+            }
+            EntryField.CATEGORY -> EntryHeaderChoice(
+                stringResource(R.string.entry_category), listOf(null) + categoryRows.map { it.id }, activeCategoryId,
+                { id -> categoryRows.firstOrNull { it.id == id }?.name }, R.string.entry_manage_categories,
+                modifier, actionsEnabled, onManage = { management = 0 }
+            ) { categoryId = it }
+            EntryField.PAYMENT -> EntryHeaderChoice(
+                stringResource(R.string.entry_payment), listOf(null) + methodRows.map { it.id }, activePaymentId,
+                { id -> methodRows.firstOrNull { it.id == id }?.name }, R.string.entry_manage_methods,
+                modifier, actionsEnabled, onManage = { management = 1 }
+            ) { paymentId = it }
+            else -> Unit
+        }
+    }
+
+    // 키패드 여백은 전체 폼에 한 번만 적용한다. 입력 영역만 스크롤하고 하단 버튼은 키패드 위에 고정한다.
     Column(
-        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(bottom = 8.dp),
+        Modifier.fillMaxSize().imePadding().padding(bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(EntrySpacing)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BudgetIconButton(R.drawable.ic_budget_back, R.string.entry_back) { requestExit() }
-            Text(title, style = MaterialTheme.typography.headlineSmall)
-        }
-        if (openBatch != null) TextButton(onClick = { requestExit(batch = true) }, enabled = !busy && outcome == null,
-            contentPadding = CompactButtonPadding) { Text(stringResource(R.string.entry_batch_action)) }
-        // 각 유형의 필드 순서는 전용 폼 구성에서 결정한다.
-        for (field in fields) key(field) {
-            when (field) {
-                EntryField.DATE -> {
-                    DateField(day, compact = true) { day = it }
-                }
-                EntryField.CATEGORY -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) {
-                            Choice("카테고리", listOf(null) + categoryRows.map { it.id }, activeCategoryId,
-                                { id -> categoryRows.firstOrNull { it.id == id }?.name ?: "미선택" }, compact = true) { categoryId = it }
-                        }
-                        TextButton(onClick = { management = 0 }, enabled = !busy && !importing, contentPadding = CompactButtonPadding) { Text(stringResource(R.string.entry_manage_categories)) }
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(EntrySpacing)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BudgetIconButton(R.drawable.ic_budget_back, R.string.entry_back) { requestExit() }
+                Text(title, style = MaterialTheme.typography.headlineSmall)
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth >= 244.dp * LocalDensity.current.fontScale) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EntrySpacing)) {
+                        topFields.forEach { field -> key(field) { renderTopField(field, Modifier.weight(1f)) } }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(EntrySpacing)) {
+                        topFields.forEach { field -> key(field) { renderTopField(field, Modifier.fillMaxWidth()) } }
                     }
                 }
-                EntryField.PAYMENT -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) {
-                            Choice("거래수단", listOf(null) + methodRows.map { it.id }, activePaymentId,
-                                { id -> methodRows.firstOrNull { it.id == id }?.name ?: "미선택" }, compact = true) { paymentId = it }
-                        }
-                        TextButton(onClick = { management = 1 }, enabled = !busy && !importing, contentPadding = CompactButtonPadding) { Text(stringResource(R.string.entry_manage_methods)) }
+            }
+            if (openBatch != null) TextButton(onClick = { requestExit(batch = true) }, enabled = !busy && outcome == null,
+                contentPadding = CompactButtonPadding) { Text(stringResource(R.string.entry_batch_action)) }
+            // 각 유형의 필드 순서는 전용 폼 구성에서 결정한다.
+            for (field in fields.filterNot { it in topFields }) key(field) {
+                when (field) {
+                    EntryField.DATE, EntryField.CATEGORY, EntryField.PAYMENT -> Unit
+                    EntryField.DESCRIPTION -> {
+                        OutlinedTextField(
+                            state = description, modifier = Modifier.fillMaxWidth().heightIn(min = CompactFieldHeight).focusRequester(descriptionFocus),
+                            label = { Text(stringResource(R.string.entry_description)) }, lineLimits = TextFieldLineLimits.SingleLine,
+                            enabled = !busy, contentPadding = CompactFieldPadding
+                        )
                     }
-                }
-                EntryField.DESCRIPTION -> {
-                    OutlinedTextField(
-                        state = description, modifier = Modifier.fillMaxWidth().heightIn(min = CompactFieldHeight).focusRequester(descriptionFocus),
-                        label = { Text(stringResource(R.string.entry_description)) }, lineLimits = TextFieldLineLimits.SingleLine,
-                        enabled = !busy, contentPadding = CompactFieldPadding
-                    )
-                }
-                EntryField.AMOUNT -> {
-                    AmountField(amount, stringResource(R.string.entry_amount),
-                        if (showDescription) Modifier else Modifier.focusRequester(descriptionFocus), enabled = !busy)
-                }
-                EntryField.VENDOR -> {
-                    Choice("거래처", listOf(null) + vendorRows.map { it.id }, vendorId,
-                        { id -> vendorRows.firstOrNull { it.id == id }?.name ?: "미선택" }, compact = true) { vendorId = it }
-                }
-                EntryField.MEMO -> {
-                    OutlinedTextField(state = memo, modifier = Modifier.fillMaxWidth().heightIn(min = CompactFieldHeight), enabled = !busy,
-                        label = { Text(stringResource(R.string.entry_memo)) }, contentPadding = CompactFieldPadding)
-                }
-                EntryField.RECEIPT -> {
-                    ReceiptAttachment(
-                        attachment, enabled = !busy && !importing, loading = { importing = it },
-                        showSaveNotice = type == TransactionType.PURCHASE
-                    ) { attachment = it }
+                    EntryField.AMOUNT -> {
+                        AmountField(amount, stringResource(R.string.entry_amount),
+                            if (showDescription) Modifier else Modifier.focusRequester(descriptionFocus), enabled = !busy)
+                    }
+                    EntryField.VENDOR -> {
+                        Choice("거래처", listOf(null) + vendorRows.map { it.id }, vendorId,
+                            { id -> vendorRows.firstOrNull { it.id == id }?.name ?: "미선택" }, compact = true) { vendorId = it }
+                    }
+                    EntryField.MEMO -> {
+                        OutlinedTextField(state = memo, modifier = Modifier.fillMaxWidth().heightIn(min = CompactFieldHeight), enabled = !busy,
+                            label = { Text(stringResource(R.string.entry_memo)) }, contentPadding = CompactFieldPadding)
+                    }
+                    EntryField.RECEIPT -> {
+                        ReceiptAttachment(
+                            attachment, enabled = !busy && !importing, loading = { importing = it },
+                            showSaveNotice = type == TransactionType.PURCHASE
+                        ) { attachment = it }
+                    }
                 }
             }
         }
@@ -198,15 +226,15 @@ internal fun EntryEditor(
             Button(
                 enabled = canSave, onClick = { submit(false) }, modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
-            ) { Text(stringResource(R.string.entry_save), maxLines = 1) }
+            ) { Text(stringResource(R.string.entry_save)) }
             if (entry == null) OutlinedButton(
                 enabled = canSave, onClick = { submit(true) }, modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
-            ) { Text(stringResource(R.string.entry_save_and_continue), maxLines = 1) }
+            ) { Text(stringResource(R.string.entry_save_and_continue)) }
             TextButton(
                 onClick = { requestExit() }, enabled = !busy && !importing && outcome == null, modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
-            ) { Text(stringResource(R.string.entry_cancel), maxLines = 1) }
+            ) { Text(stringResource(R.string.entry_cancel)) }
             if (entry != null) TextButton(
                 onClick = { deleting = true }, enabled = !busy && !importing && outcome == null, modifier = Modifier.weight(1f)
             ) { Text("삭제") }
@@ -232,4 +260,43 @@ internal fun EntryEditor(
         confirmButton = { TextButton(onClick = { deleting = false; delete() }) { Text("삭제") } },
         dismissButton = { TextButton(onClick = { deleting = false }) { Text("취소") } }
     )
+}
+
+
+@Composable
+private fun EntryHeaderButton(
+    label: String, value: String, modifier: Modifier, enabled: Boolean, open: () -> Unit
+) {
+    OutlinedButton(
+        onClick = open, modifier = modifier, enabled = enabled,
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+    ) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(label, style = MaterialTheme.typography.labelMedium)
+            Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun EntryHeaderChoice(
+    label: String, values: List<Long?>, selected: Long?, title: (Long?) -> String?,
+    manageLabel: Int, modifier: Modifier, enabled: Boolean, onManage: () -> Unit, select: (Long?) -> Unit
+) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val noSelection = stringResource(R.string.entry_no_selection)
+    Box(modifier) {
+        EntryHeaderButton(label, title(selected) ?: noSelection, Modifier.fillMaxWidth(), enabled) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            values.forEach { value ->
+                DropdownMenuItem(text = { Text(title(value) ?: noSelection) }, onClick = { select(value); open = false })
+            }
+            // 선택 목록 끝에 관리 기능을 두고, 기존 관리 대화상자를 그대로 연다.
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(stringResource(manageLabel)) },
+                onClick = { open = false; onManage() }
+            )
+        }
+    }
 }

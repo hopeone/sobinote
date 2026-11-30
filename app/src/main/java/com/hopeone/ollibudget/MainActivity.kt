@@ -22,6 +22,7 @@ import com.hopeone.ollibudget.ui.theme.OlliBudgetTheme
 private val tabs = listOf("홈", "거래내역", "영수증", "통계", "설정")
 private val tabIcons = listOf("⌂", "≡", "▤", "▥", "⚙")
 
+// 단일 화면 진입점이다. 종료·재실행 후 거래는 Room에서 읽고 탭 이동은 이 파일에서 관리한다.
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,6 +37,9 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun BudgetApp(model: BudgetViewModel) {
+    // 홈의 오늘 동작만 거래내역 달력에 전달한다. 탭을 다시 열어도 사용자가 고른 날짜는 유지한다.
+    var todayRequest by rememberSaveable { mutableIntStateOf(0) }
+    var requestedDay by rememberSaveable { mutableLongStateOf(java.time.LocalDate.now().toEpochDay()) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var summary by rememberSaveable { mutableStateOf(HomeSummary.INCOME) }
@@ -122,8 +126,11 @@ private fun BudgetApp(model: BudgetViewModel) {
             } else stateHolder.SaveableStateProvider(tab) {
                 if (tab != 0) Text(tabs[tab], style = MaterialTheme.typography.headlineSmall)
                 when (tab) {
-                    0 -> Home(entries, categories, methods, summary, { summary = it }, edit) { tab = 4 }
-                    1 -> HistoryScreen(entries, categories, methods, edit)
+                    0 -> Home(entries, categories, methods, summary, { summary = it }, edit, onToday = {
+                        requestedDay = it.toEpochDay()
+                        todayRequest++
+                    }) { tab = 4 }
+                    1 -> HistoryScreen(entries, categories, methods, edit, todayRequest, requestedDay)
                     2 -> Text("영수증 기능은 추후 제공됩니다.")
                     3 -> StatisticsScreen(entries, categories, methods, vendors)
                     4 -> SettingsScreen(model, categories, methods, vendors, busy)

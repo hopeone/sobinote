@@ -5,6 +5,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.hopeone.ollibudget.data.*
@@ -14,11 +17,22 @@ import java.time.YearMonth
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HistoryScreen(
-    entries: List<BudgetEntry>, categories: List<Category>, methods: List<PaymentMethod>, edit: (Long) -> Unit
+    entries: List<BudgetEntry>, categories: List<Category>, methods: List<PaymentMethod>, edit: (Long) -> Unit,
+    todayRequest: Int = 0, requestedDay: Long = LocalDate.now().toEpochDay()
 ) {
     var view by rememberSaveable { mutableIntStateOf(0) }
-    var day by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
-    var monthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    val initialDay = if (todayRequest == 0) LocalDate.now().toEpochDay() else requestedDay
+    var day by rememberSaveable { mutableLongStateOf(initialDay) }
+    var monthText by rememberSaveable { mutableStateOf(YearMonth.from(LocalDate.ofEpochDay(initialDay)).toString()) }
+    var appliedTodayRequest by rememberSaveable { mutableIntStateOf(todayRequest) }
+    // 홈에서 새로 ‘오늘’을 누른 경우에만 기존 달력 선택을 현재 날짜로 갱신한다.
+    LaunchedEffect(todayRequest) {
+        if (appliedTodayRequest != todayRequest) {
+            day = requestedDay
+            monthText = YearMonth.from(LocalDate.ofEpochDay(requestedDay)).toString()
+            appliedTodayRequest = todayRequest
+        }
+    }
     var type by rememberSaveable { mutableStateOf<TransactionType?>(null) }
     var categoryId by rememberSaveable { mutableStateOf<Long?>(null) }
     var paymentId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -81,7 +95,11 @@ internal fun HistoryScreen(
                             else {
                                 val date = month.atDay(number).toEpochDay()
                                 TextButton(
-                                    onClick = { day = date }, modifier = Modifier.weight(1f),
+                                    onClick = { day = date },
+                                    modifier = Modifier.weight(1f).semantics {
+                                        contentDescription = LocalDate.ofEpochDay(date).toString()
+                                        selected = day == date
+                                    },
                                     contentPadding = PaddingValues(0.dp),
                                     colors = if (day == date) ButtonDefaults.textButtonColors(
                                         containerColor = MaterialTheme.colorScheme.primaryContainer,

@@ -34,9 +34,10 @@ internal fun money(amount: Number): String = NumberFormat.getIntegerInstance(Loc
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DateField(day: Long, compact: Boolean = false, onChange: (Long) -> Unit) {
+internal fun DateField(day: Long, compact: Boolean = false, trigger: (@Composable (() -> Unit) -> Unit)? = null, onChange: (Long) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    OutlinedButton(onClick = { open = true }, contentPadding = if (compact) CompactButtonPadding else ButtonDefaults.ContentPadding) { Text(LocalDate.ofEpochDay(day).toString()) }
+    if (trigger != null) trigger { open = true }
+    else OutlinedButton(onClick = { open = true }, contentPadding = if (compact) CompactButtonPadding else ButtonDefaults.ContentPadding) { Text(LocalDate.ofEpochDay(day).toString()) }
     if (open) {
         val state = rememberDatePickerState(initialSelectedDateMillis = day * 86_400_000)
         DatePickerDialog(
@@ -66,7 +67,8 @@ internal fun <T> Choice(label: String, values: List<T>, selected: T, title: (T) 
 @Composable
 internal fun Home(
     entries: List<BudgetEntry>, categories: List<Category>, methods: List<PaymentMethod>,
-    activeSummary: HomeSummary, select: (HomeSummary) -> Unit, edit: (Long) -> Unit, openSettings: () -> Unit = {}
+    activeSummary: HomeSummary, select: (HomeSummary) -> Unit, edit: (Long) -> Unit,
+    onToday: (LocalDate) -> Unit = {}, openSettings: () -> Unit = {}
 ) {
     var selectedMonth by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -88,13 +90,29 @@ internal fun Home(
                     BudgetIconButton(R.drawable.ic_budget_search, R.string.home_search, BudgetGold) { searchOpen = true }
                     BudgetIconButton(R.drawable.ic_budget_settings, R.string.home_settings, BudgetGold, openSettings)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { selectedMonth = month.minusMonths(1).toString() }) { Text("이전 달") }
-                    TextButton(onClick = { monthPicker = true }) { Text("${month.year}년 ${month.monthValue}월") }
-                    Row {
-                        TextButton(onClick = { selectedMonth = month.plusMonths(1).toString() }) { Text("다음 달") }
-                        // 다음 달 버튼을 검색 아이콘 아래에 맞추고 설정 아이콘 아래는 비운다.
-                        Spacer(Modifier.width(BudgetIconTouchSize))
+                // 기존 연월 행 안에 오늘 버튼을 두고, 좁은 화면에서는 오른쪽 정렬 여백을 줄인다.
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val keepIconAlignment = maxWidth >= 354.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        val navigationPadding = PaddingValues(horizontal = 6.dp)
+                        TextButton(onClick = { selectedMonth = month.minusMonths(1).toString() }, contentPadding = navigationPadding) {
+                            Text("이전 달", maxLines = 1)
+                        }
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { monthPicker = true }, modifier = Modifier.weight(1f, fill = false), contentPadding = navigationPadding) {
+                                Text("${month.year}년 ${month.monthValue}월", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            TextButton(onClick = {
+                                val today = LocalDate.now()
+                                selectedMonth = YearMonth.from(today).toString()
+                                onToday(today)
+                            }, contentPadding = navigationPadding) { Text(stringResource(R.string.home_today), maxLines = 1) }
+                        }
+                        TextButton(onClick = { selectedMonth = month.plusMonths(1).toString() }, contentPadding = navigationPadding) {
+                            Text("다음 달", maxLines = 1)
+                        }
+                        if (keepIconAlignment) Spacer(Modifier.width(BudgetIconTouchSize))
                     }
                 }
                 if (monthPicker) {

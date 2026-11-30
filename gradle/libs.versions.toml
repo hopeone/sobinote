@@ -1,4 +1,5 @@
 [versions]
+playServicesAuth = "22.0.0"
 room = "2.8.4"
 ksp = "2.3.14"
 agp = "9.5.3"
@@ -12,6 +13,7 @@ kotlin = "2.2.10"
 composeBom = "2026.02.01"
 
 [libraries]
+google-play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }

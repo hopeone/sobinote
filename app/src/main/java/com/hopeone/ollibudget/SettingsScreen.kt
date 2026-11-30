@@ -239,6 +239,11 @@ private fun ManagementRows(
 
 @Composable
 private fun AppSettings(model: BudgetViewModel) {
+    var showDrive by rememberSaveable { mutableStateOf(false) }
+    if (showDrive) {
+        DriveSyncScreen(model) { showDrive = false }
+        return
+    }
     val context = LocalContext.current
     val dark by model.darkTheme.collectAsState()
     val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
@@ -246,5 +251,6 @@ private fun AppSettings(model: BudgetViewModel) {
     OutlinedButton(onClick = {
         context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
     }) { Text("알림 설정") }
+    OutlinedButton(onClick = { showDrive = true }) { Text(stringResource(R.string.drive_sync_title)) }
     Text("앱 버전 ${version.orEmpty()}", Modifier.padding(vertical = 12.dp))
 }

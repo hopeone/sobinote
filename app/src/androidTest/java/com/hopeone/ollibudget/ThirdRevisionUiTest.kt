@@ -87,7 +87,7 @@ class ThirdRevisionUiTest {
         if (type == TransactionType.DAILY_SALES) compose.onNodeWithText("사진 선택").assertDoesNotExist()
         val amount = compose.onNode(hasSetTextAction() and hasText("금액"))
         amount.performTextInput("9000")
-        compose.onNodeWithText("계속하기").performScrollTo().performClick()
+        compose.onNodeWithText("계속하기").assertIsDisplayed().performClick()
         compose.runOnIdle {
             assertEquals(9_000L, rows.single().amount)
             assertEquals("", rows.single().description)
@@ -133,13 +133,14 @@ class ThirdRevisionUiTest {
         val amount = compose.onNode(hasSetTextAction() and hasText("금액"))
         val description = compose.onNode(hasSetTextAction() and hasText("거래 내용"))
         amount.performTextReplacement("2500")
+        compose.onNodeWithText("취소").assertIsDisplayed()
         if (!editing) {
-            compose.onNodeWithText("저장").performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithText("저장").assertIsDisplayed().assertIsNotEnabled()
             description.performScrollTo().performTextInput("테스트 지출")
         }
         compose.onNodeWithText("사진 선택").performScrollTo().assertExists()
         compose.onNodeWithText("촬영").assertExists()
-        compose.onNodeWithText("저장").performScrollTo().performClick()
+        compose.onNodeWithText("저장").assertIsDisplayed().performClick()
         compose.runOnIdle {
             val saved = checkNotNull(submitted)
             assertEquals(type.code, saved.type)
@@ -193,7 +194,7 @@ class ThirdRevisionUiTest {
             compose.onNode(hasSetTextAction() and hasText("금액")).performTextInput("5000")
             compose.onNodeWithText("사진 선택").performScrollTo().performClick()
             compose.waitUntil(5_000) { compose.onNodeWithText("첨부사진 1장", substring = true).isDisplayed() }
-            compose.onNodeWithText("저장").performScrollTo().performClick()
+            compose.onNodeWithText("저장").assertIsDisplayed().performClick()
             val submitted = compose.runOnIdle { checkNotNull(saved) }
             copiedName = receiptNames(submitted.receiptName).single()
             assertTrue(File(directory, copiedName).isFile)

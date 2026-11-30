@@ -15,6 +15,7 @@ internal data class MonthTotals(
     val expense: BigInteger = BigInteger.ZERO,
     val sales: BigInteger = BigInteger.ZERO
 ) {
+    // 당일 매출은 별도 통계에 사용하고 정산 입금과 중복 합산하지 않는다.
     val balance: BigInteger get() = income - expense
 }
 
@@ -71,7 +72,8 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         mutableDarkTheme.value = dark
     }
 
-    private val dao = BudgetDatabase.get(application).budgetDao()
+    private val database = BudgetDatabase.get(application)
+    private val dao = database.budgetDao()
     val entries = dao.entries().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val mutableError = MutableStateFlow<String?>(null)
     val error = mutableError.asStateFlow()
@@ -93,7 +95,7 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         if (mutableEditorResult.value == result) mutableEditorResult.value = null
     }
 
-    init { write({}) { dao.seedDefaults() } }
+    init { write({}) { database.removeLegacySamples(); dao.seedDefaults() } }
 
     fun saveCategories(rows: List<Category>, done: () -> Unit = {}) = write(done) { dao.saveCategories(rows) }
     fun savePaymentMethods(rows: List<PaymentMethod>, done: () -> Unit = {}) = write(done) { dao.savePaymentMethods(rows) }

@@ -57,6 +57,7 @@ internal fun ReceiptAttachment(name: String?, enabled: Boolean, loading: (Boolea
     var cameraFile by rememberSaveable { mutableStateOf<String?>(null) }
     var viewing by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf(false) }
+    // 선택한 URI의 접근권은 일시적이므로 저장 전에 앱 전용 폴더에 원본을 복사한다.
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNotEmpty()) {
             loading(true)

@@ -5,6 +5,17 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// 기존 설치를 업데이트할 때만 로컬 환경에서 기존 서명 정보를 제공한다.
+val fieldSigningVariables = listOf(
+    "OLLIBUDGET_EXISTING_STORE", "OLLIBUDGET_EXISTING_STORE_PASSWORD",
+    "OLLIBUDGET_EXISTING_ALIAS", "OLLIBUDGET_EXISTING_KEY_PASSWORD"
+)
+val fieldSigning = fieldSigningVariables.map { providers.environmentVariable(it).orNull }
+val useExistingSigning = fieldSigning.any { it != null }
+check(!useExistingSigning || fieldSigning.all { !it.isNullOrEmpty() }) {
+    "기존 서명 설정의 환경변수 네 가지를 모두 지정해 주세요."
+}
+
 android {
     namespace = "com.hopeone.ollibudget"
     compileSdk {
@@ -21,8 +32,18 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (useExistingSigning) create("existingInstall") {
+            storeFile = file(checkNotNull(fieldSigning[0]))
+            storePassword = fieldSigning[1]
+            keyAlias = fieldSigning[2]
+            keyPassword = fieldSigning[3]
+        }
+    }
+
     buildTypes {
         release {
+            if (useExistingSigning) signingConfig = signingConfigs.getByName("existingInstall")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
@@ -43,6 +64,7 @@ room {
 }
 
 dependencies {
+    implementation(libs.google.play.services.auth)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
@@ -61,4 +83,13 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+}
+
+// 연결된 서명이 있으면 기존 설치용 APK를, 없으면 개발 검증용 디버그 APK를 만든다.
+tasks.register<Copy>("packageFieldTestApk") {
+    val variant = if (useExistingSigning) "release" else "debug"
+    dependsOn(if (useExistingSigning) "assembleRelease" else "assembleDebug")
+    from(layout.buildDirectory.file("outputs/apk/$variant/app-$variant.apk"))
+    into(rootProject.layout.buildDirectory.dir("field-test"))
+    rename { "olli_budget.apk" }
 }
