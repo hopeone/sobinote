@@ -51,7 +51,8 @@ private fun appendReceipts(current: String?, added: List<String>): String =
 private fun newReceiptName() = "${UUID.randomUUID()}.jpg"
 
 @Composable
-internal fun ReceiptAttachment(name: String?, enabled: Boolean, loading: (Boolean) -> Unit, showSaveNotice: Boolean = false, change: (String?) -> Unit) {
+internal fun ReceiptAttachment(name: String?, enabled: Boolean, loading: (Boolean) -> Unit, showSaveNotice: Boolean = false,
+    equalWidthActions: Boolean = false, change: (String?) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var cameraFile by rememberSaveable { mutableStateOf<String?>(null) }
@@ -93,9 +94,12 @@ internal fun ReceiptAttachment(name: String?, enabled: Boolean, loading: (Boolea
         cameraFile = null
     }
     Text("영수증 사진", style = MaterialTheme.typography.titleSmall)
+    // 등록 화면에서 사진 선택·촬영 버튼을 같은 너비로 배치한다.
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(enabled = enabled, contentPadding = CompactButtonPadding, onClick = { gallery.launch("image/*") }) { Text("사진 선택") }
-        OutlinedButton(enabled = enabled, contentPadding = CompactButtonPadding, onClick = {
+        val actionWidth = if (equalWidthActions) Modifier.weight(1f) else Modifier
+        OutlinedButton(modifier = actionWidth, enabled = enabled, contentPadding = CompactButtonPadding,
+            onClick = { gallery.launch("image/*") }) { Text("사진 선택") }
+        OutlinedButton(modifier = actionWidth, enabled = enabled, contentPadding = CompactButtonPadding, onClick = {
             val pending = newReceiptName()
             val file = receiptFile(context, pending)
             try {

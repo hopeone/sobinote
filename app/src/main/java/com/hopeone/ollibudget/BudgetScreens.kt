@@ -1,12 +1,11 @@
 package com.hopeone.ollibudget
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import com.hopeone.ollibudget.ui.theme.BudgetGold
 import androidx.compose.ui.text.style.TextAlign
@@ -20,6 +19,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hopeone.ollibudget.data.*
 import java.time.Instant
@@ -30,13 +30,20 @@ import java.time.YearMonth
 import java.text.NumberFormat
 import java.util.Locale
 
+// 홈 집계와 등록 유형 버튼에서 같은 수입·지출 강조색을 사용한다.
+internal val IncomeBlue = Color(0xFF1565C0)
+internal val ExpenseRed = Color(0xFFC62828)
+
 internal fun money(amount: Number): String = NumberFormat.getIntegerInstance(Locale.KOREA).format(amount)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DateField(day: Long, compact: Boolean = false, trigger: (@Composable (() -> Unit) -> Unit)? = null, onChange: (Long) -> Unit) {
+internal fun DateField(
+    day: Long, compact: Boolean = false,
+    trigger: (@Composable (Boolean, () -> Unit) -> Unit)? = null, onChange: (Long) -> Unit
+) {
     var open by rememberSaveable { mutableStateOf(false) }
-    if (trigger != null) trigger { open = true }
+    if (trigger != null) trigger(open) { open = true }
     else OutlinedButton(onClick = { open = true }, contentPadding = if (compact) CompactButtonPadding else ButtonDefaults.ContentPadding) { Text(LocalDate.ofEpochDay(day).toString()) }
     if (open) {
         val state = rememberDatePickerState(initialSelectedDateMillis = day * 86_400_000)
@@ -67,7 +74,7 @@ internal fun <T> Choice(label: String, values: List<T>, selected: T, title: (T) 
 @Composable
 internal fun Home(
     entries: List<BudgetEntry>, categories: List<Category>, methods: List<PaymentMethod>,
-    activeSummary: HomeSummary, select: (HomeSummary) -> Unit, edit: (Long) -> Unit,
+    edit: (Long) -> Unit,
     onToday: (LocalDate) -> Unit = {}, openSettings: () -> Unit = {}
 ) {
     var selectedMonth by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
@@ -78,11 +85,11 @@ internal fun Home(
     val totals = remember(entries, month) { monthTotals(entries, month) }
     val visible = entries.filter {
         YearMonth.from(LocalDate.ofEpochDay(it.day)) == month &&
-            activeSummary.includes(it.type) &&
+            HomeSummary.BALANCE.includes(it.type) &&
             (it.description.contains(query.trim(), true) || it.memo.contains(query.trim(), true))
-    }
-    key(activeSummary, month, query) {
-        EntryList(visible, categories, methods, edit.takeUnless { activeSummary == HomeSummary.BALANCE }) {
+    }.sortedWith(compareByDescending<BudgetEntry> { it.day }.thenByDescending { it.savedAt }.thenByDescending { it.id })
+    key(month, query) {
+        EntryList(visible, categories, methods, edit, colorAmounts = true) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // 월 이동 위 오른쪽의 아이콘은 골드 색상과 공통 터치 크기를 사용한다.
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -141,20 +148,27 @@ internal fun Home(
                 // 카드 너비와 금액 글자 범위를 여기서 조정한다. 강조 색상은 테마에 있다.
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     HomeSummary.entries.forEach { summary ->
+                        val accent = when (summary) {
+                            HomeSummary.INCOME -> IncomeBlue
+                            HomeSummary.EXPENSE -> ExpenseRed
+                            else -> null
+                        }
                         Card(
-                            onClick = { select(summary) },
-                            modifier = Modifier.weight(1f).semantics { selected = summary == activeSummary },
-                            border = BorderStroke(1.dp, if (summary == activeSummary) BudgetGold else Color.Transparent)
+                            modifier = Modifier.weight(1f),
+                            colors = if (accent == null) CardDefaults.cardColors()
+                            else CardDefaults.cardColors(containerColor = accent, contentColor = Color.White)
                         ) {
                             Column(
                                 Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text(summary.label, maxLines = 1)
+                                Text(summary.label, maxLines = 1, fontWeight = if (accent == null) null else FontWeight.Bold)
                                 Text(
                                     stringResource(R.string.entry_amount_won, money(summary.amount(totals))),
                                     modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
-                                    color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false,
+                                    color = if (accent == null) MaterialTheme.colorScheme.primary else Color.White,
+                                    fontWeight = if (accent == null) null else FontWeight.Bold,
+                                    maxLines = 1, softWrap = false,
                                     autoSize = TextAutoSize.StepBased(1.sp, 14.sp, 0.5.sp)
                                 )
                             }
@@ -180,6 +194,7 @@ internal fun Home(
 internal fun EntryList(
     entries: List<BudgetEntry>, categories: List<Category>, methods: List<PaymentMethod>,
     edit: ((Long) -> Unit)?,
+    colorAmounts: Boolean = false,
     header: @Composable () -> Unit = {}
 ) {
     val categoryNames = remember(categories) { categories.associate { it.id to it.name } }
@@ -202,15 +217,18 @@ internal fun EntryList(
                 val category = categoryNames[entry.categoryId] ?: stringResource(R.string.entry_unclassified)
                 val rowAction = if (edit != null) Modifier.clickable(role = Role.Button) { edit(entry.id) } else Modifier
                 Row(
-                    Modifier.fillMaxWidth().then(rowAction).padding(vertical = 5.dp),
+                    Modifier.fillMaxWidth().then(rowAction).padding(vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top
                 ) {
                     Text(
-                        category, Modifier.weight(2f),
+                        category, Modifier.weight(3f),
                         style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                     Column(Modifier.weight(4f)) {
-                        if (entry.description.isNotBlank()) Text(entry.description, style = MaterialTheme.typography.bodyMedium)
+                        if (entry.description.isNotBlank()) Text(entry.description, style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp
+                        )
                         if (details.isNotEmpty()) Text(
                             details, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -221,7 +239,10 @@ internal fun EntryList(
                             ReceiptThumbnail(name, if (edit != null) ({ viewing = entry.receiptName }) else null)
                         }
                     }
-                    EntryAmount(entry.amount, Modifier.weight(3f))
+                    val amountColor = if (colorAmounts) {
+                        if (expense) ExpenseRed else IncomeBlue
+                    } else null
+                    EntryAmount(entry.amount, Modifier.weight(3f), amountColor)
                 }
             }
         }
@@ -230,9 +251,14 @@ internal fun EntryList(
 }
 
 @Composable
-private fun EntryAmount(amount: Long, modifier: Modifier) {
+private fun EntryAmount(amount: Long, modifier: Modifier, background: Color?) {
+    // 홈의 금액 배지만 모서리와 내부 여백을 적용하며 숫자는 오른쪽에 정렬한다.
+    val badge = if (background == null) Modifier
+        else Modifier.background(background, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 3.dp)
     Text(
-        stringResource(R.string.entry_amount_won, money(amount)), modifier, textAlign = TextAlign.End,
+        stringResource(R.string.entry_amount_won, money(amount)), modifier.then(badge), textAlign = TextAlign.End,
+        color = if (background == null) Color.Unspecified else Color.White,
+        fontWeight = if (background == null) null else FontWeight.Bold,
         maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(1.sp, 14.sp, 0.5.sp)
     )
 }

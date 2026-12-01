@@ -24,6 +24,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.hopeone.ollibudget.data.BudgetDatabase
 import com.hopeone.ollibudget.data.BudgetEntry
+import com.hopeone.ollibudget.data.Category
+import com.hopeone.ollibudget.data.PaymentMethod
+import com.hopeone.ollibudget.data.Vendor
 import com.hopeone.ollibudget.data.TransactionType
 import com.hopeone.ollibudget.ui.theme.OlliBudgetTheme
 import java.io.File
@@ -65,6 +68,42 @@ class ThirdRevisionUiTest {
 
     @Test
     fun incomeRegistrationContinuesWithoutDescriptionAndConfirmsDiscard() = checkRegistration(TransactionType.SALES)
+
+    @Test
+    fun incomePanelAdvancesToPaymentAndKeepsDraftWhileChoosingVendor() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val model = BudgetViewModel(context.applicationContext as Application)
+        val type = TransactionType.SALES
+        compose.setContent {
+            OlliBudgetTheme {
+                EntryEditor(
+                    null, type, mapOf(type to 2L), listOf(
+                        Category(1, type.code, "패널 테스트 분류"),
+                        Category(4, TransactionType.PURCHASE.code, "지출 전용 분류")
+                    ),
+                    listOf(PaymentMethod(2, type.code, "패널 테스트 수단")), listOf(Vendor(3, "패널 테스트 거래처")),
+                    model, busy = false, outcome = null, save = { _, _ -> }, delete = {},
+                    close = {}, cancel = {}, title = "수입 등록", openBatch = null
+                )
+            }
+        }
+        compose.onNodeWithText("미선택").assertDoesNotExist()
+        compose.onNodeWithText("패널 테스트 수단").assertDoesNotExist()
+        compose.onNodeWithText("카테고리").performClick()
+        compose.onNodeWithText("지출 전용 분류").assertDoesNotExist()
+        compose.onNodeWithText("패널 테스트 분류").performClick()
+        compose.onNodeWithText("패널 테스트 수단").performClick()
+        compose.onNodeWithText("패널 테스트 수단").assertExists()
+        val amount = compose.onNode(hasSetTextAction() and hasText("금액"))
+        amount.assertIsFocused().performTextInput("5000")
+        compose.onNodeWithText("거래처").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("항목 편집").performClick()
+        compose.onNodeWithText("거래처 관리").assertExists()
+        compose.onNodeWithText("닫기").performClick()
+        compose.onNodeWithText("패널 테스트 거래처").performClick()
+        amount.assertTextContains("5,000")
+        compose.onNodeWithText("패널 테스트 거래처").assertExists()
+    }
 
     private fun checkRegistration(type: TransactionType) {
         val application = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application

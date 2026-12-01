@@ -36,12 +36,14 @@ class BudgetFoundationTest {
     }
 
     @Test
-    fun balanceDisablesAddAndIncomeRestoresIt() {
-        compose.onNodeWithTag("add-entry").assertExists()
-        compose.onNode(hasText("합계") and hasClickAction()).performClick()
-        compose.onNodeWithTag("add-entry").assertDoesNotExist()
-        compose.onNode(hasText("수입") and hasClickAction()).performClick()
-        compose.onNodeWithTag("add-entry").assertExists()
+    fun addOpensExpenseEditorAndTypeButtonsSwitchTheForm() {
+        compose.onNodeWithTag("add-entry").performClick()
+        compose.onNodeWithText("지출 등록").assertExists()
+        compose.onNodeWithText("지출").assertIsSelected()
+        compose.onNodeWithText("수입").performClick().assertIsSelected()
+        compose.onNodeWithText("수입 등록").assertExists()
+        compose.onNodeWithText("매출").performClick().assertIsSelected()
+        compose.onNodeWithText("매출 등록").assertExists()
     }
 
     @Test

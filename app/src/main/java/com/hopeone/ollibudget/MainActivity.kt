@@ -42,9 +42,7 @@ private fun BudgetApp(model: BudgetViewModel) {
     var requestedDay by rememberSaveable { mutableLongStateOf(java.time.LocalDate.now().toEpochDay()) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var summary by rememberSaveable { mutableStateOf(HomeSummary.INCOME) }
-    var newType by rememberSaveable { mutableStateOf(TransactionType.SALES) }
-    var choosingType by rememberSaveable { mutableStateOf(false) }
+    var newType by rememberSaveable { mutableStateOf(TransactionType.PURCHASE) }
     var editorSession by rememberSaveable { mutableStateOf("") }
     val defaults by model.paymentDefaults.collectAsState()
     val editorResult by model.editorResult.collectAsState()
@@ -60,11 +58,6 @@ private fun BudgetApp(model: BudgetViewModel) {
     val edit: (Long) -> Unit = {
         editorSession = UUID.randomUUID().toString()
         editingId = it
-    }
-    val startEntry: (TransactionType) -> Unit = { type ->
-        newType = type
-        choosingType = false
-        edit(0L)
     }
     val currentId = editingId
     BackHandler(enabled = currentId != null || tab != 0) {
@@ -82,20 +75,20 @@ private fun BudgetApp(model: BudgetViewModel) {
             }
         },
         floatingActionButton = {
-            // 합계는 조회 전용이므로 홈에서 등록 진입점을 표시하지 않는다.
-            val canAddEntry = tab == 1 || (tab == 0 && summary.newType != null)
-            if (canAddEntry && currentId == null) ExtendedFloatingActionButton(
+            if ((tab == 0 || tab == 1) && currentId == null) ExtendedFloatingActionButton(
                 modifier = Modifier.testTag("add-entry"),
                 onClick = {
                     if (!model.busy.value && model.paymentDefaults.value != null) {
-                        if (tab == 1) choosingType = true
-                        else summary.newType?.let(startEntry)
+                        newType = TransactionType.PURCHASE
+                        edit(0L)
                     }
                 }, text = { Text("거래 추가") }, icon = { Text("+") }
             )
         }
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).padding(horizontal = 16.dp)) {
+        // 등록·수정에서는 입력 폼만 안쪽 여백을 두고 선택 패널은 화면 양 끝까지 펼친다.
+        val contentPadding = if (currentId == null || currentId == -1L) 16.dp else 0.dp
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).padding(horizontal = contentPadding)) {
             if (currentId != null) {
                 val entry = entries.firstOrNull { it.id == currentId }
                 val type = entry?.let { row -> TransactionType.entries.firstOrNull { it.code == row.type } } ?: newType
@@ -111,22 +104,27 @@ private fun BudgetApp(model: BudgetViewModel) {
                         BatchEditor(categories, methods, newType, defaults.orEmpty(), busy, { model.saveBatch(it, close) }, close)
                     }
                     currentId == 0L || entry != null -> key(editorSession) {
-                        EntryEditor(
-                            entry, type, defaults, categories, methods, vendors, model,
-                            busy, editorResult?.takeIf { it.session == editorSession },
-                            { row, keepOpen -> model.save(row, editorSession, keepOpen) },
-                            { entry?.let { model.delete(it, close) } }, close, cancel, title,
-                            openBatch = if (currentId == 0L && type == TransactionType.SALES) ({
-                                if (!model.busy.value && model.editorResult.value == null) editingId = -1L
-                            }) else null
-                        )
+                        // 새 거래의 유형별 초안을 등록 화면 안에서 따로 보관한다.
+                        val drafts = rememberSaveableStateHolder()
+                        drafts.SaveableStateProvider(type.name) {
+                            EntryEditor(
+                                entry, type, defaults, categories, methods, vendors, model,
+                                busy, editorResult?.takeIf { it.session == editorSession },
+                                { row, keepOpen -> model.save(row, editorSession, keepOpen) },
+                                { entry?.let { model.delete(it, close) } }, close, cancel, title,
+                                openBatch = if (currentId == 0L && type == TransactionType.SALES) ({
+                                    if (!model.busy.value && model.editorResult.value == null) editingId = -1L
+                                }) else null,
+                                selectType = if (currentId == 0L) ({ newType = it }) else null
+                            )
+                        }
                     }
                     else -> TextButton(onClick = close) { Text("돌아가기") }
                 }
             } else stateHolder.SaveableStateProvider(tab) {
                 if (tab != 0) Text(tabs[tab], style = MaterialTheme.typography.headlineSmall)
                 when (tab) {
-                    0 -> Home(entries, categories, methods, summary, { summary = it }, edit, onToday = {
+                    0 -> Home(entries, categories, methods, edit, onToday = {
                         requestedDay = it.toEpochDay()
                         todayRequest++
                     }) { tab = 4 }
@@ -138,14 +136,6 @@ private fun BudgetApp(model: BudgetViewModel) {
             }
         }
     }
-    if (choosingType) AlertDialog(
-        onDismissRequest = { choosingType = false },
-        title = { Text(stringResource(R.string.entry_choose_type)) },
-        text = { Column { TransactionType.entries.forEach { type ->
-            TextButton(onClick = { startEntry(type) }) { Text(type.label) }
-        } } },
-        confirmButton = { TextButton(onClick = { choosingType = false }) { Text("취소") } }
-    )
     error?.let { message ->
         AlertDialog(
             onDismissRequest = model::clearError,

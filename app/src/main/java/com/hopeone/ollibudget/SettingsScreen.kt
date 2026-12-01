@@ -126,7 +126,13 @@ internal fun ManagementDialog(
             Column(Modifier.padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text("${type.label} ${if (section == 0) "카테고리" else "거래수단"} 관리",
+                    // 거래처는 유형 공통이므로 수입·지출 접두어를 붙이지 않는다.
+                    val title = when (section) {
+                        0 -> "${type.label} ${stringResource(R.string.entry_manage_categories)}"
+                        1 -> "${type.label} ${stringResource(R.string.entry_manage_methods)}"
+                        else -> stringResource(R.string.entry_manage_vendors)
+                    }
+                    Text(title,
                         style = MaterialTheme.typography.titleMedium)
                     TextButton(onClick = close, enabled = !busy) { Text("닫기") }
                 }
