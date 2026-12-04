@@ -258,5 +258,6 @@ private fun AppSettings(model: BudgetViewModel) {
         context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
     }) { Text("알림 설정") }
     OutlinedButton(onClick = { showDrive = true }) { Text(stringResource(R.string.drive_sync_title)) }
-    Text("앱 버전 ${version.orEmpty()}", Modifier.padding(vertical = 12.dp))
+    val appName = stringResource(R.string.app_name)
+    Text("$appName · 앱 버전 ${version.orEmpty()}", Modifier.padding(vertical = 12.dp))
 }

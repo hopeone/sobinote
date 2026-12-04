@@ -93,7 +93,7 @@ internal fun Home(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // 월 이동 위 오른쪽의 아이콘은 골드 색상과 공통 터치 크기를 사용한다.
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.home_title), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(R.string.app_name), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
                     BudgetIconButton(R.drawable.ic_budget_search, R.string.home_search, BudgetGold) { searchOpen = true }
                     BudgetIconButton(R.drawable.ic_budget_settings, R.string.home_settings, BudgetGold, openSettings)
                 }

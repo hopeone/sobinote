@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
@@ -5,12 +7,25 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// 기존 설치를 업데이트할 때만 로컬 환경에서 기존 서명 정보를 제공한다.
+// 프로젝트 최상위의 UTF-8 설정을 읽어 키스토어 경로에 한글을 사용할 수 있게 한다.
+val localSigningFile = rootProject.file("keystore.properties")
+val localSigningProperties = Properties().apply {
+    if (localSigningFile.isFile) {
+        localSigningFile.reader(Charsets.UTF_8).use { load(it) }
+    }
+}
+val localSigning = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+    .map { localSigningProperties.getProperty(it) }
+val useLocalSigning = localSigning.all { !it.isNullOrEmpty() }
+
+// 로컬 항목이 모두 채워지기 전까지 기존 배포용 환경변수 방식을 유지한다.
 val fieldSigningVariables = listOf(
     "OLLIBUDGET_EXISTING_STORE", "OLLIBUDGET_EXISTING_STORE_PASSWORD",
     "OLLIBUDGET_EXISTING_ALIAS", "OLLIBUDGET_EXISTING_KEY_PASSWORD"
 )
-val fieldSigning = fieldSigningVariables.map { providers.environmentVariable(it).orNull }
+val fieldSigning = if (useLocalSigning) localSigning else {
+    fieldSigningVariables.map { providers.environmentVariable(it).orNull }
+}
 val useExistingSigning = fieldSigning.any { it != null }
 check(!useExistingSigning || fieldSigning.all { !it.isNullOrEmpty() }) {
     "기존 서명 설정의 환경변수 네 가지를 모두 지정해 주세요."
@@ -26,15 +41,18 @@ android {
         applicationId = "com.hopeone.ollibudget"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1"
+        // 기존 배포본에서 업데이트할 수 있도록 버전 코드는 배포할 때마다 높인다.
+        versionCode = 5
+        versionName = "1.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
         if (useExistingSigning) create("existingInstall") {
-            storeFile = file(checkNotNull(fieldSigning[0]))
+            // 로컬 설정의 상대 경로는 프로젝트 최상위 기준으로 해석한다.
+            val signingPath = checkNotNull(fieldSigning[0])
+            storeFile = if (useLocalSigning) rootProject.file(signingPath) else file(signingPath)
             storePassword = fieldSigning[1]
             keyAlias = fieldSigning[2]
             keyPassword = fieldSigning[3]
