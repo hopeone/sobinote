@@ -26,7 +26,7 @@ internal val BudgetGold = Color(0xFFE8BF68)
 
 // 등록 양식의 중립 회색은 현재 테마의 표면 밝기에 맞춰 적용한다.
 internal val ColorScheme.registrationFieldBackground: Color
-    get() = if (surface.luminance() < 0.5f) Color(0xFF333333) else Color(0xFFF0F0F0)
+    get() = if (surface.luminance() < 0.5f) Color(0xFF333333) else Color(0xFFF5F6FB)
 
 private val Charcoal = darkColorScheme(
     primary = BudgetGold,
@@ -38,10 +38,31 @@ private val Charcoal = darkColorScheme(
     onSurface = Color(0xFFF5F1E8)
 )
 
-private val Light = lightColorScheme(primary = Color(0xFF765500))
+private val Light = lightColorScheme(
+    primary = Color(0xFF5145DF),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFEBEDFF),
+    onPrimaryContainer = Color(0xFF342BA8),
+    secondary = Color(0xFF5145B8),
+    secondaryContainer = Color(0xFFE5E7FF),
+    onSecondaryContainer = Color(0xFF322B91),
+    background = Color(0xFFF6F7FB),
+    onBackground = Color(0xFF182439),
+    surface = Color.White,
+    onSurface = Color(0xFF182439),
+    surfaceVariant = Color(0xFFEEF0FA),
+    onSurfaceVariant = Color(0xFF526078),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color.White,
+    surfaceContainer = Color(0xFFF0F2FF),
+    surfaceContainerHigh = Color(0xFFECEFFF),
+    surfaceContainerHighest = Color(0xFFE5E8FA),
+    outline = Color(0xFF777E99),
+    outlineVariant = Color(0xFFDCE0EF)
+)
 
 @Composable
-fun OlliBudgetTheme(darkTheme: Boolean = true, content: @Composable () -> Unit) {
+fun OlliBudgetTheme(darkTheme: Boolean = false, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = if (darkTheme) Charcoal else Light, typography = Typography,
         shapes = androidx.compose.material3.Shapes(medium = BudgetStyle.card), content = content)
 }

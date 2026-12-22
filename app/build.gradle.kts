@@ -26,8 +26,8 @@ android {
         applicationId = "com.hopeone.ollibudget"
         minSdk = 26
         targetSdk = 37
-        versionCode = 7
-        versionName = "1.6"
+        versionCode = 10
+        versionName = "1.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -45,8 +45,9 @@ android {
         release {
             if (useExistingSigning) signingConfig = signingConfigs.getByName("existingInstall")
             optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                // 앱 시작 중 Kotlin 상위 클래스 접근 오류가 발생해 부분 최적화를 해제한다.
+                // 다시 켜기 전에는 서명된 릴리즈 APK로 초기화와 홈 진입을 검증한다.
+                enable = false
             }
         }
     }

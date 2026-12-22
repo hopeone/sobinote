@@ -43,7 +43,7 @@ class HomeSummaryUiTest {
         val selected = androidx.compose.runtime.mutableIntStateOf(0)
         compose.setContent { OlliBudgetTheme { BudgetNavigation(selected.intValue) { selected.intValue = it } } }
         var left = -1f
-        for (label in listOf("홈", "거래내역", "영수증", "통계", "설정")) {
+        for (label in listOf("홈", "달력", "영수증", "통계", "설정")) {
             val node = compose.onNodeWithText(label)
             val next = node.fetchSemanticsNode().boundsInRoot.left
             check(next > left)

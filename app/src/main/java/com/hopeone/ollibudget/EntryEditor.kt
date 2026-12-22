@@ -3,7 +3,7 @@ package com.hopeone.ollibudget
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.activity.compose.BackHandler
-import com.hopeone.ollibudget.ui.theme.BudgetGold
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -127,7 +127,8 @@ internal fun EntryEditor(
     categories: List<Category>, methods: List<PaymentMethod>, vendors: List<Vendor>,
     model: BudgetViewModel, busy: Boolean, outcome: EditorSaveResult?,
     save: (BudgetEntry, Boolean) -> Unit, delete: () -> Unit, close: () -> Unit, cancel: () -> Unit, title: String, openBatch: (() -> Unit)?,
-    selectType: ((TransactionType) -> Unit)? = null
+    selectType: ((TransactionType) -> Unit)? = null,
+    initialDay: Long? = null
 ) {
     val form = entryForm(type)
     val registering = entry == null
@@ -141,7 +142,7 @@ internal fun EntryEditor(
     val keyboard = LocalSoftwareKeyboardController.current
     var focusAfterPayment by rememberSaveable { mutableStateOf(false) }
     val showDescription = EntryField.DESCRIPTION in fields
-    var day by rememberSaveable { mutableLongStateOf(entry?.day ?: LocalDate.now().toEpochDay()) }
+    var day by rememberSaveable { mutableLongStateOf(entry?.day ?: initialDay ?: LocalDate.now().toEpochDay()) }
     val description = rememberTextFieldState(entry?.description.orEmpty())
     val amount = rememberTextFieldState(entry?.amount?.toString().orEmpty())
     val memo = rememberTextFieldState(entry?.memo.orEmpty())
@@ -243,13 +244,13 @@ internal fun EntryEditor(
                             val accent = when (option) {
                                 TransactionType.SALES -> IncomeBlue
                                 TransactionType.PURCHASE -> ExpenseRed
-                                TransactionType.DAILY_SALES -> BudgetGold
+                                TransactionType.DAILY_SALES -> MaterialTheme.colorScheme.primary
                             }
                             val selected = option == type
                             // 신규 등록의 선택된 유형은 캡슐형 배경으로 강조한다.
                             val fill = if (registering && selected) accent else Color.Transparent
                             val foreground = when {
-                                registering && selected && option == TransactionType.DAILY_SALES -> Color(0xFF181818)
+                                registering && selected && option == TransactionType.DAILY_SALES -> MaterialTheme.colorScheme.onPrimary
                                 registering && selected -> Color.White
                                 selected -> accent
                                 else -> MaterialTheme.colorScheme.onSurface

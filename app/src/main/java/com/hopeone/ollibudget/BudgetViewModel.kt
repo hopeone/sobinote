@@ -64,7 +64,7 @@ internal data class EditorSaveResult(val session: String, val keepOpen: Boolean)
 
 class BudgetViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("budget_settings", 0)
-    private val mutableDarkTheme = MutableStateFlow(preferences.getBoolean("dark_theme", true))
+    private val mutableDarkTheme = MutableStateFlow(preferences.getBoolean("dark_theme", false))
     val darkTheme = mutableDarkTheme.asStateFlow()
 
     fun setDarkTheme(dark: Boolean) {

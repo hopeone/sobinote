@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">OlliBudget</string>
+    <string name="app_name">소비노트</string>
     <string name="entry_register_title">%1$s 등록</string>
     <string name="entry_edit_title">%1$s 수정</string>
     <string name="entry_choose_type">등록할 거래 유형</string>
@@ -66,7 +66,7 @@
     <!-- 하단 메뉴는 기존 화면 순서와 동일하게 유지합니다. -->
     <string-array name="budget_tabs">
         <item>@string/home_title</item>
-        <item>거래내역</item>
+        <item>달력</item>
         <item>영수증</item>
         <item>통계</item>
         <item>@string/home_settings</item>

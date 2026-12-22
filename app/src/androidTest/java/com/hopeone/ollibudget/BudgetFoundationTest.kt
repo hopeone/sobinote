@@ -28,7 +28,7 @@ class BudgetFoundationTest {
 
     @Test
     fun bottomNavigationDisplaysAllDestinations() {
-        for (tab in listOf("홈", "거래내역", "영수증", "통계", "설정")) {
+        for (tab in listOf("홈", "달력", "영수증", "통계", "설정")) {
             compose.onNode(hasText(tab) and hasClickAction()).assertExists()
         }
         compose.onNode(hasText("영수증") and hasClickAction()).performClick().assertIsSelected()
@@ -49,15 +49,13 @@ class BudgetFoundationTest {
     @Test
     fun todayReturnsHomeMonthAndUpdatesPreviouslyOpenedCalendar() {
         val today = java.time.LocalDate.now()
-        compose.onNode(hasText("거래내역") and hasClickAction()).performClick()
-        compose.onNodeWithText("보기 · 일일").performClick()
-        compose.onNodeWithText("달력").performClick()
-        compose.onNodeWithText("이전 달").performClick()
+        compose.onNode(hasText("달력") and hasClickAction()).performClick()
+        compose.onNodeWithContentDescription("이전 달").performClick()
         compose.onNode(hasText("홈") and hasClickAction()).performClick()
-        compose.onNodeWithText("이전 달").performClick()
+        compose.onNodeWithContentDescription("이전 달").performClick()
         compose.onNodeWithText("오늘").performClick()
         compose.onNodeWithText("${today.year}년 ${today.monthValue}월").assertExists()
-        compose.onNode(hasText("거래내역") and hasClickAction()).performClick()
+        compose.onNode(hasText("달력") and hasClickAction()).performClick()
         compose.onNodeWithContentDescription(today.toString()).assertIsSelected()
     }
 

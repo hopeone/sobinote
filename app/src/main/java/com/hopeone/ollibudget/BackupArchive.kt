@@ -54,7 +54,7 @@ internal class BackupArchive(private val context: Context, private val database:
     suspend fun write(target: File) = withContext(Dispatchers.IO) {
         val manifest = database.withTransaction {
             val db = database.openHelper.writableDatabase
-            JSONObject().put("version", 1).put("darkTheme", preferences.getBoolean("dark_theme", true)).apply {
+            JSONObject().put("version", 1).put("darkTheme", preferences.getBoolean("dark_theme", false)).apply {
                 for ((table, columns) in tables) {
                     put(table, JSONArray().apply {
                         db.query("SELECT ${columns.joinToString()} FROM $table ORDER BY ${columns.first()}")

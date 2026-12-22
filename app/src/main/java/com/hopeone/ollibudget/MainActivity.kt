@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import com.hopeone.ollibudget.data.TransactionType
 import java.util.UUID
+import java.time.YearMonth
 import com.hopeone.ollibudget.ui.theme.OlliBudgetTheme
 
 import androidx.compose.ui.res.painterResource
@@ -85,6 +86,11 @@ private fun BudgetApp(model: BudgetViewModel) {
     var todayRequest by rememberSaveable { mutableIntStateOf(0) }
     var requestedDay by rememberSaveable { mutableLongStateOf(java.time.LocalDate.now().toEpochDay()) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    // 통계에서 월을 열어도 탭별 저장 상태와 통계 목록 위치를 유지한다.
+    var monthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    var fromYear by rememberSaveable { mutableStateOf(false) }
+    var legacy by rememberSaveable { mutableStateOf(false) }
+    var initialDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var newType by rememberSaveable { mutableStateOf(TransactionType.PURCHASE) }
     var editorSession by rememberSaveable { mutableStateOf("") }
@@ -105,17 +111,27 @@ private fun BudgetApp(model: BudgetViewModel) {
     }
     val currentId = editingId
     BackHandler(enabled = currentId != null || tab != 0) {
-        if (currentId == null) tab = 0 else cancel()
+        when {
+            currentId != null -> cancel()
+            legacy -> legacy = false
+            fromYear -> { tab = 3; fromYear = false }
+            else -> tab = 0
+        }
     }
     Scaffold(
         bottomBar = {
-            if (currentId == null) BudgetNavigation(tab) { tab = it }
+            if (currentId == null) BudgetNavigation(tab) {
+                legacy = false
+                fromYear = false
+                tab = it
+            }
         },
         floatingActionButton = {
-            if ((tab == 0 || tab == 1) && currentId == null) {
+            if ((tab == 0 || (tab == 1 && legacy)) && currentId == null) {
                 val addEntry = {
                     if (!model.busy.value && model.paymentDefaults.value != null) {
                         newType = TransactionType.PURCHASE
+                        initialDay = null
                         edit(0L)
                     }
                 }
@@ -136,7 +152,7 @@ private fun BudgetApp(model: BudgetViewModel) {
         }
     ) { padding ->
         // 등록·수정에서는 입력 폼만 안쪽 여백을 두고 선택 패널은 화면 양 끝까지 펼친다.
-        val contentPadding = if (currentId == null || currentId == -1L) BudgetStyle.margin else 0.dp
+        val contentPadding = if ((currentId == null && (legacy || tab !in listOf(1, 3))) || currentId == -1L) BudgetStyle.margin else 0.dp
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).padding(horizontal = contentPadding)) {
             if (currentId != null) {
                 val entry = entries.firstOrNull { it.id == currentId }
@@ -164,27 +180,43 @@ private fun BudgetApp(model: BudgetViewModel) {
                                 openBatch = if (currentId == 0L && type == TransactionType.SALES) ({
                                     if (!model.busy.value && model.editorResult.value == null) editingId = -1L
                                 }) else null,
-                                selectType = if (currentId == 0L) ({ newType = it }) else null
+                                selectType = if (currentId == 0L && initialDay == null) ({ newType = it }) else null,
+                                initialDay = initialDay
                             )
                         }
                     }
                     else -> TextButton(onClick = close) { Text("돌아가기") }
                 }
             } else stateHolder.SaveableStateProvider(tab) {
-                if (tab != 0) Text(stringArrayResource(R.array.budget_tabs)[tab], Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.headlineSmall)
+                if (legacy) TextButton(onClick = { legacy = false }) { Text(if (tab == 1) "달력으로" else "연간 통계로") }
+                if (tab == 2 || tab == 4) Text(stringArrayResource(R.array.budget_tabs)[tab], Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.headlineSmall)
                 when (tab) {
                     0 -> Home(entries, categories, methods, edit, onToday = {
+                        monthText = YearMonth.from(it).toString()
                         requestedDay = it.toEpochDay()
                         todayRequest++
                     }) { tab = 4 }
-                    1 -> HistoryScreen(entries, categories, methods, edit, todayRequest, requestedDay)
+                    1 -> if (legacy) HistoryScreen(entries, categories, methods, edit, todayRequest, requestedDay)
+                    else CalendarScreen(entries, categories, methods, YearMonth.parse(monthText),
+                        { monthText = it.toString() }, { legacy = true }, edit,
+                        canAdd = !busy && defaults != null
+                    ) { day, type ->
+                        initialDay = day
+                        newType = type
+                        edit(0L)
+                    }
                     2 -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center) {
                         Icon(painterResource(R.drawable.ic_budget_receipt), null, Modifier.size(48.dp),
                             tint = MaterialTheme.colorScheme.primary)
                         Text(stringResource(R.string.budget_receipt_pending), Modifier.padding(top = BudgetStyle.gap))
                     }
-                    3 -> StatisticsScreen(entries, categories, methods, vendors)
+                    3 -> if (legacy) StatisticsScreen(entries, categories, methods, vendors)
+                    else AnnualScreen(entries, { legacy = true }) {
+                        monthText = it.toString()
+                        fromYear = true
+                        tab = 1
+                    }
                     4 -> SettingsScreen(model, categories, methods, vendors, busy)
                 }
             }

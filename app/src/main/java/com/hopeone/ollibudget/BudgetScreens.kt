@@ -207,7 +207,7 @@ internal fun EntryList(
                     }
                     // 홈 날짜·일 합계 행의 배경만 변경하고 기존 위아래 여백을 유지한다.
                     val headerColor = if (MaterialTheme.colorScheme.background.luminance() < 0.5f)
-                        Color(0xFF302B24) else Color(0xFFEDE5D8)
+                        Color(0xFF302B24) else MaterialTheme.colorScheme.primaryContainer
                     Row(Modifier.fillMaxWidth().background(headerColor).padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(LocalDate.ofEpochDay(day).format(homeDayFormatter), Modifier.weight(1f),
