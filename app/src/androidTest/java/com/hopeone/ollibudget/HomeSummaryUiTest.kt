@@ -1,6 +1,8 @@
 package com.hopeone.ollibudget
 
 import androidx.compose.ui.test.*
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hopeone.ollibudget.data.BudgetEntry
@@ -14,6 +16,40 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class HomeSummaryUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun narrowLightHomeKeepsFullAmountAndTwoColumns() {
+        val entry = BudgetEntry(1L, TransactionType.DAILY_SALES.code, LocalDate.now().toEpochDay(), "", Long.MAX_VALUE)
+        compose.setContent {
+            OlliBudgetTheme(darkTheme = false) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(288.dp)) {
+                    Home(listOf(entry), emptyList(), emptyList(), edit = {})
+                }
+            }
+        }
+        fun bounds(label: String) = compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
+        check(bounds("수입").top == bounds("지출").top && bounds("수입").left < bounds("지출").left)
+        check(bounds("합계").top == bounds("매출").top && bounds("합계").top > bounds("수입").top)
+        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        compose.onNodeWithText("9,223,372,036,854,775,807원").performSemanticsAction(
+            androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult
+        ) { it(results) }
+        check(!results.single().hasVisualOverflow)
+    }
+
+    @Test
+    fun navigationPreservesOrderAndSelection() {
+        val selected = androidx.compose.runtime.mutableIntStateOf(0)
+        compose.setContent { OlliBudgetTheme { BudgetNavigation(selected.intValue) { selected.intValue = it } } }
+        var left = -1f
+        for (label in listOf("홈", "거래내역", "영수증", "통계", "설정")) {
+            val node = compose.onNodeWithText(label)
+            val next = node.fetchSemanticsNode().boundsInRoot.left
+            check(next > left)
+            left = next
+            node.performClick().assertIsSelected()
+        }
+    }
 
     @Test
     fun cardsAreReadOnlyAndHomeListShowsOnlyIncomeAndExpenses() {
@@ -38,7 +74,8 @@ class HomeSummaryUiTest {
         compose.onNodeWithText("87,000원").assertExists()
         compose.onNodeWithText("204,000원").assertExists()
         compose.onNodeWithText("정산 입금").assertExists()
-        compose.onNodeWithText("7,000원").assertExists()
+        compose.onNodeWithText("+7,000원").performScrollTo().assertExists()
+        compose.onNodeWithText("-20,000원").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("홀 판매").assertDoesNotExist()
         compose.onNode(hasText("양파 구입") and hasClickAction()).performClick()
         compose.runOnIdle { org.junit.Assert.assertEquals(2L, editedId) }

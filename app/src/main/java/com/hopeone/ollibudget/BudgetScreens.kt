@@ -7,7 +7,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
-import com.hopeone.ollibudget.ui.theme.BudgetGold
+import com.hopeone.ollibudget.ui.theme.BudgetStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
@@ -94,8 +99,8 @@ internal fun Home(
                 // 월 이동 위 오른쪽의 아이콘은 골드 색상과 공통 터치 크기를 사용한다.
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.home_title), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                    BudgetIconButton(R.drawable.ic_budget_search, R.string.home_search, BudgetGold) { searchOpen = true }
-                    BudgetIconButton(R.drawable.ic_budget_settings, R.string.home_settings, BudgetGold, openSettings)
+                    BudgetIconButton(R.drawable.ic_budget_search, R.string.home_search, MaterialTheme.colorScheme.primary) { searchOpen = true }
+                    BudgetIconButton(R.drawable.ic_budget_settings, R.string.home_settings, MaterialTheme.colorScheme.primary, openSettings)
                 }
                 // 기존 연월 행 안에 오늘 버튼을 두고, 좁은 화면에서는 오른쪽 정렬 여백을 줄인다.
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -145,32 +150,39 @@ internal fun Home(
                         dismissButton = { TextButton(onClick = { monthPicker = false }) { Text("취소") } }
                     )
                 }
-                // 카드 너비와 금액 글자 범위를 여기서 조정한다. 강조 색상은 테마에 있다.
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    HomeSummary.entries.forEach { summary ->
-                        val accent = when (summary) {
-                            HomeSummary.INCOME -> IncomeBlue
-                            HomeSummary.EXPENSE -> ExpenseRed
-                            else -> null
-                        }
-                        Card(
-                            modifier = Modifier.weight(1f),
-                            colors = if (accent == null) CardDefaults.cardColors()
-                            else CardDefaults.cardColors(containerColor = accent, contentColor = Color.White)
-                        ) {
-                            Column(
-                                Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(summary.label, maxLines = 1, fontWeight = if (accent == null) null else FontWeight.Bold)
-                                Text(
-                                    stringResource(R.string.entry_amount_won, money(summary.amount(totals))),
-                                    modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
-                                    color = if (accent == null) MaterialTheme.colorScheme.primary else Color.White,
-                                    fontWeight = if (accent == null) null else FontWeight.Bold,
-                                    maxLines = 1, softWrap = false,
-                                    autoSize = TextAutoSize.StepBased(1.sp, 14.sp, 0.5.sp)
-                                )
+                // 두 열의 실제 금액 영역을 기준으로 한 줄 표시 여부를 판단한다.
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val width = (maxWidth - BudgetStyle.gap) / 2 - 24.dp
+                    Column(verticalArrangement = Arrangement.spacedBy(BudgetStyle.gap)) {
+                        HomeSummary.entries.chunked(2).forEach { pair ->
+                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                                horizontalArrangement = Arrangement.spacedBy(BudgetStyle.gap)) {
+                                pair.forEach { summary ->
+                                    val colors = MaterialTheme.colorScheme
+                                    val background = when (summary) {
+                                        HomeSummary.INCOME -> IncomeBlue
+                                        HomeSummary.EXPENSE -> ExpenseRed
+                                        HomeSummary.BALANCE -> colors.surfaceContainer
+                                        else -> colors.surface
+                                    }
+                                    val foreground = when (summary) {
+                                        HomeSummary.INCOME, HomeSummary.EXPENSE -> Color.White
+                                        HomeSummary.BALANCE -> colors.primary
+                                        else -> colors.onSurface
+                                    }
+                                    Card(
+                                        Modifier.weight(1f).fillMaxHeight(), shape = BudgetStyle.card,
+                                        colors = CardDefaults.cardColors(background, foreground),
+                                        border = if (summary == HomeSummary.BALANCE)
+                                            androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.55f)) else null
+                                    ) {
+                                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                            Text(summary.label, style = MaterialTheme.typography.titleMedium)
+                                            Spacer(Modifier.height(6.dp))
+                                            BudgetAmount(money(summary.amount(totals)), width, BudgetStyle.summaryMax)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -203,11 +215,16 @@ internal fun EntryList(
     LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
         item(key = "filters", contentType = "filters") { header() }
         if (entries.isEmpty()) item(key = "empty") {
-            Text("거래 내역이 없습니다.", Modifier.padding(vertical = 12.dp))
+            Text(stringResource(R.string.budget_empty), Modifier.padding(vertical = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         entries.groupBy { it.day }.forEach { (day, dayEntries) ->
             item(key = "day-$day") {
-                Text(LocalDate.ofEpochDay(day).toString(), Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleSmall)
+                // 날짜 제목과 구분선으로 거래 묶음을 구별한다.
+                Row(Modifier.padding(top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(LocalDate.ofEpochDay(day).format(dayFormatter), style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary)
+                    HorizontalDivider(Modifier.padding(start = BudgetStyle.gap).weight(1f))
+                }
             }
             items(dayEntries, key = { it.id }) { entry ->
                 // 날짜 아래의 거래 행에서 카테고리·내용·금액 열 비율과 행 여백을 조정한다.
@@ -216,33 +233,50 @@ internal fun EntryList(
                 val photos = receiptNames(entry.receiptName)
                 val category = categoryNames[entry.categoryId] ?: stringResource(R.string.entry_unclassified)
                 val rowAction = if (edit != null) Modifier.clickable(role = Role.Button) { edit(entry.id) } else Modifier
-                Row(
-                    Modifier.fillMaxWidth().then(rowAction).padding(vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top
-                ) {
-                    Text(
-                        category, Modifier.weight(3f),
-                        style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                    Column(Modifier.weight(4f)) {
-                        if (entry.description.isNotBlank()) Text(entry.description, style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp
-                        )
-                        if (details.isNotEmpty()) Text(
-                            details, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                // 긴 금액은 행 아래 전체 폭으로 옮겨 내용과 사진 영역을 확보한다.
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                    .clip(BudgetStyle.card).background(MaterialTheme.colorScheme.surface)
+                    .then(rowAction).padding(12.dp)) {
+                    val sign = when (entry.type) {
+                        TransactionType.SALES.code -> "+"
+                        TransactionType.PURCHASE.code -> "-"
+                        else -> ""
                     }
-                    if (expense) Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                        photos.firstOrNull()?.let { name ->
-                            ReceiptThumbnail(name, if (edit != null) ({ viewing = entry.receiptName }) else null)
+                    val amount = sign + money(entry.amount)
+                    val inlineWidth = maxWidth * 0.40f
+                    val stacked = !fitsAmount(amount, inlineWidth - 12.dp) ||
+                        maxWidth < 280.dp * LocalDensity.current.fontScale
+                    val badge = if (!colorAmounts) Modifier else Modifier
+                        .background(if (expense) ExpenseRed else IncomeBlue, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                    val amountWidth = if (stacked) maxWidth else inlineWidth
+                    val amountView: @Composable () -> Unit = {
+                        Box(Modifier.width(amountWidth).then(badge)) {
+                            CompositionLocalProvider(LocalContentColor provides
+                                if (colorAmounts) Color.White else MaterialTheme.colorScheme.onSurface) {
+                                BudgetAmount(amount, amountWidth - 12.dp, BudgetStyle.entryMax)
+                            }
                         }
                     }
-                    val amountColor = if (colorAmounts) {
-                        if (expense) ExpenseRed else IncomeBlue
-                    } else null
-                    EntryAmount(entry.amount, Modifier.weight(3f), amountColor)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(category, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Column(Modifier.weight(2f)) {
+                                if (entry.description.isNotBlank()) Text(entry.description, style = MaterialTheme.typography.titleMedium)
+                                if (details.isNotEmpty()) Text(details, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (expense) Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                                photos.firstOrNull()?.let { name ->
+                                    ReceiptThumbnail(name, if (edit != null) ({ viewing = entry.receiptName }) else null)
+                                }
+                            }
+                            if (!stacked) amountView()
+                        }
+                        if (stacked) amountView()
+                    }
                 }
             }
         }
@@ -250,16 +284,26 @@ internal fun EntryList(
     viewing?.let { ReceiptViewer(receiptNames(it)) { viewing = null } }
 }
 
+private val dayFormatter = DateTimeFormatter.ofPattern("yyyy년 M월 d일 EEEE", Locale.KOREA)
+
+// 최소 글씨 크기에서 한 줄을 초과하면 숫자를 생략하지 않고 여러 줄로 표시한다.
 @Composable
-private fun EntryAmount(amount: Long, modifier: Modifier, background: Color?) {
-    // 홈의 금액 배지만 모서리와 내부 여백을 적용하며 숫자는 오른쪽에 정렬한다.
-    val badge = if (background == null) Modifier
-        else Modifier.background(background, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 3.dp)
+private fun fitsAmount(value: String, width: Dp): Boolean {
+    val style = MaterialTheme.typography.titleMedium.copy(fontSize = BudgetStyle.amountMin, fontWeight = FontWeight.Bold)
+    val measured = rememberTextMeasurer().measure(stringResource(R.string.entry_amount_won, value), style, softWrap = false)
+    return measured.size.width <= with(LocalDensity.current) { width.roundToPx() }
+}
+
+@Composable
+private fun BudgetAmount(value: String, width: Dp, maximum: TextUnit) {
+    val single = fitsAmount(value, width)
     Text(
-        stringResource(R.string.entry_amount_won, money(amount)), modifier.then(badge), textAlign = TextAlign.End,
-        color = if (background == null) Color.Unspecified else Color.White,
-        fontWeight = if (background == null) null else FontWeight.Bold,
-        maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(1.sp, 14.sp, 0.5.sp)
+        stringResource(R.string.entry_amount_won, value), Modifier.fillMaxWidth(),
+        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.End, fontSize = BudgetStyle.amountMin,
+        lineHeight = if (single) maximum * 1.25f else 19.sp,
+        autoSize = if (single) TextAutoSize.StepBased(BudgetStyle.amountMin, maximum, 0.5.sp) else null,
+        maxLines = if (single) 1 else Int.MAX_VALUE
     )
 }
 

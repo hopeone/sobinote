@@ -25,6 +25,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -52,7 +53,7 @@ private fun newReceiptName() = "${UUID.randomUUID()}.jpg"
 
 @Composable
 internal fun ReceiptAttachment(name: String?, enabled: Boolean, loading: (Boolean) -> Unit, showSaveNotice: Boolean = false,
-    equalWidthActions: Boolean = false, change: (String?) -> Unit) {
+    change: (String?) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var cameraFile by rememberSaveable { mutableStateOf<String?>(null) }
@@ -93,13 +94,18 @@ internal fun ReceiptAttachment(name: String?, enabled: Boolean, loading: (Boolea
         }
         cameraFile = null
     }
-    Text("영수증 사진", style = MaterialTheme.typography.titleSmall)
-    // 등록 화면에서 사진 선택·촬영 버튼을 같은 너비로 배치한다.
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val actionWidth = if (equalWidthActions) Modifier.weight(1f) else Modifier
-        OutlinedButton(modifier = actionWidth, enabled = enabled, contentPadding = CompactButtonPadding,
-            onClick = { gallery.launch("image/*") }) { Text("사진 선택") }
-        OutlinedButton(modifier = actionWidth, enabled = enabled, contentPadding = CompactButtonPadding, onClick = {
+    // 첨부 동작은 한 줄에 모으고 아이콘 크기와 터치 영역은 별도로 조절한다.
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.entry_receipt_label), Modifier.width(EntryLabelWidth),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val action = Modifier.weight(1f).heightIn(min = CompactFieldHeight)
+        val padding = PaddingValues(horizontal = 2.dp, vertical = 2.dp)
+        TextButton(modifier = action, enabled = enabled, contentPadding = padding,
+            onClick = { gallery.launch("image/*") }) {
+            Icon(painterResource(R.drawable.ic_budget_photo), null, Modifier.size(18.dp))
+            Text(stringResource(R.string.entry_pick_photo), Modifier.padding(start = 4.dp))
+        }
+        TextButton(modifier = action, enabled = enabled, contentPadding = padding, onClick = {
             val pending = newReceiptName()
             val file = receiptFile(context, pending)
             try {
@@ -112,7 +118,10 @@ internal fun ReceiptAttachment(name: String?, enabled: Boolean, loading: (Boolea
                 file.delete()
                 error = true
             }
-        }) { Text("촬영") }
+        }) {
+            Icon(painterResource(R.drawable.ic_budget_camera), null, Modifier.size(18.dp))
+            Text(stringResource(R.string.entry_take_photo), Modifier.padding(start = 4.dp))
+        }
     }
     val attached = receiptNames(name)
     if (attached.isNotEmpty()) {

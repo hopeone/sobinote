@@ -1,6 +1,5 @@
 package com.hopeone.ollibudget
 
-import com.hopeone.ollibudget.ui.theme.registrationFieldBackground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -31,41 +29,28 @@ internal enum class EntryPickerField(val title: Int, val managementSection: Int)
 @Composable
 internal fun EntrySelectionRow(
     label: String, value: String, enabled: Boolean, active: Boolean,
-    shaded: Boolean = false, picker: Boolean = false, open: () -> Unit
+    picker: Boolean = false, open: () -> Unit
 ) {
-    // 라이트·다크 테마의 중립 음영, 양옆 여백과 활성 강조 테두리를 조정한다.
     val palette = MaterialTheme.colorScheme
-    val dividerColor = if (active) palette.primary else palette.outlineVariant
-    val dividerHeight = if (active) 2.dp else 1.dp
-    val background = if (shaded) Modifier.clip(RegistrationFieldShape)
-        .background(palette.registrationFieldBackground) else Modifier
-    val activeBorder = if (shaded && active) Modifier.border(2.dp, palette.primary, RegistrationFieldShape) else Modifier
-    Column(
-        Modifier.fillMaxWidth().then(background).then(activeBorder)
-            .clickable(enabled = enabled, role = Role.Button, onClick = open)
-            .padding(horizontal = if (shaded) 12.dp else 0.dp)
-    ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(label, Modifier.weight(0.3f), style = MaterialTheme.typography.bodyMedium)
-            Column(Modifier.weight(0.7f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        value, Modifier.weight(1f).padding(vertical = 8.dp),
-                        style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End
-                    )
-                    if (picker) Icon(
-                        painterResource(R.drawable.ic_budget_expand), contentDescription = null,
-                        Modifier.padding(start = 6.dp).size(18.dp), tint = palette.onSurfaceVariant
-                    )
-                }
-                if (!shaded) HorizontalDivider(thickness = dividerHeight, color = dividerColor)
-            }
-        }
+    // 행 전체를 터치 영역으로 사용하며 긴 값은 필요한 만큼 높이를 늘린다.
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = open)
+        .heightIn(min = CompactFieldHeight).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(EntryLabelWidth), style = MaterialTheme.typography.bodyMedium,
+            color = if (active) palette.primary else palette.onSurfaceVariant)
+        Text(value, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.End)
+        if (picker) Icon(painterResource(R.drawable.ic_budget_expand), null,
+            Modifier.padding(start = 4.dp).size(18.dp), tint = palette.onSurfaceVariant)
     }
+    EntryDivider(active)
+}
+
+// 선택·입력 행의 구분선 굵기와 포커스 색상은 여기서 조정한다.
+@Composable
+internal fun EntryDivider(active: Boolean) {
+    val palette = MaterialTheme.colorScheme
+    HorizontalDivider(thickness = if (active) 1.dp else 0.5.dp,
+        color = if (active) palette.primary else palette.outlineVariant)
 }
 
 @Composable

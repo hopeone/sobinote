@@ -27,6 +27,9 @@
     <string name="entry_description">거래 내용</string>
     <string name="entry_amount">금액</string>
     <string name="entry_memo">메모</string>
+    <string name="entry_receipt_label">영수증 사진</string>
+    <string name="entry_pick_photo">사진 선택</string>
+    <string name="entry_take_photo">촬영</string>
     <string name="receipt_thumbnail">영수증 원본 보기</string>
     <string name="receipt_page">%1$d / %2$d</string>
     <string name="receipt_load_error">사진을 불러올 수 없습니다.</string>
@@ -60,4 +63,15 @@
     <string name="entry_close_panel">닫기</string>
     <string name="entry_won_unit">원</string>
     <string name="entry_memo_hint">내용을 입력하세요</string>
+    <!-- 하단 메뉴는 기존 화면 순서와 동일하게 유지합니다. -->
+    <string-array name="budget_tabs">
+        <item>@string/home_title</item>
+        <item>거래내역</item>
+        <item>영수증</item>
+        <item>통계</item>
+        <item>@string/home_settings</item>
+    </string-array>
+    <string name="budget_add">거래 추가</string>
+    <string name="budget_empty">거래 내역이 없습니다.</string>
+    <string name="budget_receipt_pending">영수증 기능은 추후 제공됩니다.</string>
 </resources>

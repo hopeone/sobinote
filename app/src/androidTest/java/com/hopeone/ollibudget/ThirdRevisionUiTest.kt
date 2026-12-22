@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.room.Room
@@ -68,6 +69,34 @@ class ThirdRevisionUiTest {
 
     @Test
     fun incomeRegistrationContinuesWithoutDescriptionAndConfirmsDiscard() = checkRegistration(TransactionType.SALES)
+
+    @Test
+    fun expenseRegistrationAdvancesToDescriptionThenAmountAndAllowsDirectEditing() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        val model = BudgetViewModel(app)
+        val type = TransactionType.PURCHASE
+        compose.setContent {
+            OlliBudgetTheme {
+                EntryEditor(
+                    null, type, emptyMap(), listOf(Category(1, type.code, "지출 분류")),
+                    listOf(PaymentMethod(2, type.code, "지출 수단")), emptyList(),
+                    model, busy = false, outcome = null, save = { _, _ -> }, delete = {},
+                    close = {}, cancel = {}, title = "지출 등록", openBatch = null
+                )
+            }
+        }
+        compose.onNodeWithText("카테고리").performClick()
+        compose.onNodeWithText("지출 분류").performClick()
+        compose.onNodeWithText("지출 수단").performClick()
+        val description = compose.onNode(hasSetTextAction() and hasText("거래 내용"))
+        val amount = compose.onNode(hasSetTextAction() and hasText("금액"))
+        description.assertIsFocused().assert(hasImeAction(androidx.compose.ui.text.input.ImeAction.Next))
+        description.performTextInput("재료 구입")
+        description.performImeAction()
+        amount.assertIsFocused().performTextInput("12345")
+        description.performScrollTo().performClick().assertIsFocused().assertTextContains("재료 구입")
+        amount.performScrollTo().performClick().assertIsFocused().assertTextContains("12,345")
+    }
 
     @Test
     fun incomePanelAdvancesToPaymentAndKeepsDraftWhileChoosingVendor() {
@@ -161,7 +190,7 @@ class ThirdRevisionUiTest {
         ) else null
         var submitted: BudgetEntry? = null
         compose.setContent {
-            OlliBudgetTheme {
+            OlliBudgetTheme(darkTheme = type != TransactionType.SALES) {
                 EntryEditor(
                     original, type, emptyMap(), emptyList(), emptyList(), emptyList(), model,
                     busy = false, outcome = null, save = { row, _ -> submitted = row },
@@ -171,6 +200,16 @@ class ThirdRevisionUiTest {
         }
         val amount = compose.onNode(hasSetTextAction() and hasText("금액"))
         val description = compose.onNode(hasSetTextAction() and hasText("거래 내용"))
+        // 스크롤 영역 밖의 행도 실제 배치 좌표와 터치 높이를 검사한다.
+        val rows = listOf("날짜", "카테고리", "거래수단", "거래 내용", "금액", "거래처", "메모").map {
+            compose.onNodeWithText(it).assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot()
+        }
+        assertTrue(rows.zipWithNext().all { (before, after) -> before.top < after.top })
+        if (!editing) {
+            val save = compose.onNodeWithText("저장").getUnclippedBoundsInRoot()
+            val more = compose.onNodeWithText("계속하기").getUnclippedBoundsInRoot()
+            assertTrue(save.left < more.left && save.top == more.top)
+        }
         amount.performTextReplacement("2500")
         compose.onNodeWithText("취소").assertIsDisplayed()
         if (!editing) {

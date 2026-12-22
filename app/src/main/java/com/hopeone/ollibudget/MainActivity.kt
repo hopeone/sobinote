@@ -19,8 +19,52 @@ import com.hopeone.ollibudget.data.TransactionType
 import java.util.UUID
 import com.hopeone.ollibudget.ui.theme.OlliBudgetTheme
 
-private val tabs = listOf("홈", "거래내역", "영수증", "통계", "설정")
-private val tabIcons = listOf("⌂", "≡", "▤", "▥", "⚙")
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import com.hopeone.ollibudget.ui.theme.BudgetStyle
+
+private val tabIcons = listOf(
+    R.drawable.ic_budget_home, R.drawable.ic_budget_calendar, R.drawable.ic_budget_receipt,
+    R.drawable.ic_budget_chart, R.drawable.ic_budget_settings
+)
+
+// 시스템 탐색 영역 위에 띄우고 선택된 탭만 골드 계열 캡슐로 표시한다.
+@Composable
+internal fun BudgetNavigation(tab: Int, select: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.navigationBarsPadding().padding(horizontal = BudgetStyle.margin, vertical = 8.dp),
+        shape = CircleShape, color = colors.surface, shadowElevation = 6.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.24f))
+    ) {
+        Row(Modifier.fillMaxWidth().selectableGroup().padding(6.dp)) {
+            stringArrayResource(R.array.budget_tabs).forEachIndexed { index, title ->
+                val active = index == tab
+                Surface(
+                    modifier = Modifier.weight(1f), shape = CircleShape,
+                    color = if (active) colors.primary.copy(alpha = 0.16f) else colors.surface,
+                    contentColor = if (active) colors.primary else colors.onSurfaceVariant
+                ) {
+                    Column(
+                        Modifier.selectable(active, role = Role.Tab) { select(index) }
+                            .heightIn(min = 56.dp).padding(vertical = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(painterResource(tabIcons[index]), null, Modifier.size(24.dp))
+                        Text(title, style = MaterialTheme.typography.labelMedium,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+            }
+        }
+    }
+}
 
 // 단일 화면 진입점이다. 종료·재실행 후 거래는 Room에서 읽고 탭 이동은 이 파일에서 관리한다.
 class MainActivity : ComponentActivity() {
@@ -65,14 +109,7 @@ private fun BudgetApp(model: BudgetViewModel) {
     }
     Scaffold(
         bottomBar = {
-            if (currentId == null) NavigationBar {
-                tabs.forEachIndexed { index, title ->
-                    NavigationBarItem(
-                        selected = index == tab, onClick = { tab = index },
-                        icon = { Text(tabIcons[index]) }, label = { Text(title) }
-                    )
-                }
-            }
+            if (currentId == null) BudgetNavigation(tab) { tab = it }
         },
         floatingActionButton = {
             if ((tab == 0 || tab == 1) && currentId == null) ExtendedFloatingActionButton(
@@ -82,12 +119,15 @@ private fun BudgetApp(model: BudgetViewModel) {
                         newType = TransactionType.PURCHASE
                         edit(0L)
                     }
-                }, text = { Text("거래 추가") }, icon = { Text("+") }
+                }, text = { Text(stringResource(R.string.budget_add)) },
+                icon = { Icon(painterResource(R.drawable.ic_budget_add), null) },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
             )
         }
     ) { padding ->
         // 등록·수정에서는 입력 폼만 안쪽 여백을 두고 선택 패널은 화면 양 끝까지 펼친다.
-        val contentPadding = if (currentId == null || currentId == -1L) 16.dp else 0.dp
+        val contentPadding = if (currentId == null || currentId == -1L) BudgetStyle.margin else 0.dp
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).padding(horizontal = contentPadding)) {
             if (currentId != null) {
                 val entry = entries.firstOrNull { it.id == currentId }
@@ -122,14 +162,19 @@ private fun BudgetApp(model: BudgetViewModel) {
                     else -> TextButton(onClick = close) { Text("돌아가기") }
                 }
             } else stateHolder.SaveableStateProvider(tab) {
-                if (tab != 0) Text(tabs[tab], style = MaterialTheme.typography.headlineSmall)
+                if (tab != 0) Text(stringArrayResource(R.array.budget_tabs)[tab], Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.headlineSmall)
                 when (tab) {
                     0 -> Home(entries, categories, methods, edit, onToday = {
                         requestedDay = it.toEpochDay()
                         todayRequest++
                     }) { tab = 4 }
                     1 -> HistoryScreen(entries, categories, methods, edit, todayRequest, requestedDay)
-                    2 -> Text("영수증 기능은 추후 제공됩니다.")
+                    2 -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center) {
+                        Icon(painterResource(R.drawable.ic_budget_receipt), null, Modifier.size(48.dp),
+                            tint = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.budget_receipt_pending), Modifier.padding(top = BudgetStyle.gap))
+                    }
                     3 -> StatisticsScreen(entries, categories, methods, vendors)
                     4 -> SettingsScreen(model, categories, methods, vendors, busy)
                 }

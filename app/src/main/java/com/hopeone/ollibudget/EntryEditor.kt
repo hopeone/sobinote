@@ -1,10 +1,10 @@
 package com.hopeone.ollibudget
 
-import com.hopeone.ollibudget.ui.theme.registrationFieldBackground
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
 import androidx.activity.compose.BackHandler
 import com.hopeone.ollibudget.ui.theme.BudgetGold
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.*
@@ -17,16 +17,15 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -39,11 +38,10 @@ import java.util.Locale
 
 // 입력창·버튼 내부 여백과 항목 사이 간격을 조정한다. 글자 크기와 색상은 기존 테마를 사용한다.
 internal val CompactButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-private val CompactFieldHeight = 48.dp
+internal val CompactFieldHeight = 48.dp
 private val CompactFieldPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-private val EntrySpacing = 4.dp
-// 신규 등록 입력 영역의 공통 모서리 크기다.
-internal val RegistrationFieldShape = RoundedCornerShape(10.dp)
+// 등록·수정의 선택 행과 직접 입력 행에 같은 항목명 너비를 적용한다.
+internal val EntryLabelWidth = 84.dp
 private val registrationDateFormatter = DateTimeFormatter.ofPattern("yyyy.MM.dd (E) HH:mm", Locale.KOREAN)
 private val entryDateFormatter = DateTimeFormatter.ofPattern("yyyy/MM/dd(E) a h:mm", Locale.KOREAN)
 internal val BudgetIconTouchSize = 48.dp
@@ -80,60 +78,47 @@ internal fun AmountField(state: TextFieldState, label: String, modifier: Modifie
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+// 장식 영역까지 입력창에 포함해 항목명과 빈 공간을 눌러도 입력할 수 있다.
 @Composable
 private fun EntryTextField(
     state: TextFieldState, label: String, modifier: Modifier, enabled: Boolean,
-    numeric: Boolean = false, multiline: Boolean = false, shaded: Boolean = false
+    numeric: Boolean = false, multiline: Boolean = false, nextFocus: FocusRequester? = null
 ) {
-    // 신규 등록 메모는 금액·선택 행과 같은 테마 음영을 쓴다.
-    val background = if (shaded) MaterialTheme.colorScheme.registrationFieldBackground else Color.Transparent
-    val shape = if (shaded) Modifier.clip(RegistrationFieldShape) else Modifier
-    TextField(
-        state = state, modifier = modifier.fillMaxWidth().heightIn(min = CompactFieldHeight).then(shape), enabled = enabled,
-        label = { Text(label) },
-        labelPosition = TextFieldLabelPosition.Attached(alwaysMinimize = shaded),
+    val palette = MaterialTheme.colorScheme
+    var focused by remember { mutableStateOf(false) }
+    BasicTextField(
+        state = state, modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+        enabled = enabled,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(
+            textAlign = TextAlign.End, color = if (enabled) palette.onSurface else palette.onSurfaceVariant,
+            fontWeight = if (numeric) FontWeight.SemiBold else FontWeight.Normal
+        ),
+        cursorBrush = SolidColor(palette.primary),
         lineLimits = if (multiline) TextFieldLineLimits.MultiLine() else TextFieldLineLimits.SingleLine,
-        keyboardOptions = if (numeric) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
+        keyboardOptions = when {
+            numeric -> KeyboardOptions(keyboardType = KeyboardType.Number)
+            nextFocus != null -> KeyboardOptions(imeAction = ImeAction.Next)
+            else -> KeyboardOptions.Default
+        },
+        onKeyboardAction = nextFocus?.let { target ->
+            KeyboardActionHandler { target.requestFocus() }
+        },
         inputTransformation = if (numeric) amountInput else null,
         outputTransformation = if (numeric) amountOutput else null,
-        contentPadding = CompactFieldPadding,
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = background, unfocusedContainerColor = background,
-            disabledContainerColor = background, errorContainerColor = background,
-            unfocusedIndicatorColor = if (shaded) Color.Transparent else MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        decorator = { input ->
+            Row(Modifier.fillMaxWidth().heightIn(min = CompactFieldHeight).padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.width(EntryLabelWidth), style = MaterialTheme.typography.bodyMedium,
+                    color = if (focused) palette.primary else palette.onSurfaceVariant)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    if (numeric && state.text.isEmpty() && !focused) Text("0", color = palette.onSurfaceVariant)
+                    Box(Modifier.fillMaxWidth()) { input() }
+                }
+                if (numeric) Text(stringResource(R.string.entry_won_unit), Modifier.padding(start = 4.dp))
+            }
+        }
     )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun RegistrationAmount(state: TextFieldState, modifier: Modifier, enabled: Boolean) {
-    // 금액 카드의 모서리, 높이, 숫자 크기를 여기서 조정한다. 콤마는 기존 표시 변환을 사용한다.
-    val palette = MaterialTheme.colorScheme
-    Surface(shape = RegistrationFieldShape, color = palette.registrationFieldBackground) {
-        TextField(
-            state = state, modifier = modifier.fillMaxWidth().heightIn(min = 88.dp), enabled = enabled,
-            label = { Text(stringResource(R.string.entry_amount)) },
-            labelPosition = TextFieldLabelPosition.Attached(alwaysMinimize = true),
-            placeholder = {
-                Text("0", Modifier.fillMaxWidth(), textAlign = TextAlign.End)
-            },
-            suffix = { Text(stringResource(R.string.entry_won_unit)) },
-            textStyle = MaterialTheme.typography.headlineSmall.copy(
-                textAlign = TextAlign.End, fontWeight = FontWeight.SemiBold
-            ),
-            lineLimits = TextFieldLineLimits.SingleLine,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            inputTransformation = amountInput, outputTransformation = amountOutput,
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                disabledContainerColor = Color.Transparent,
-                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                disabledIndicatorColor = Color.Transparent
-            )
-        )
-    }
+    EntryDivider(focused)
 }
 
 @Composable
@@ -146,9 +131,11 @@ internal fun EntryEditor(
 ) {
     val form = entryForm(type)
     val registering = entry == null
-    // 등록은 금액 카드부터 보여 주고, 유형별 나머지 항목의 순서는 유지한다.
-    val fields = if (registering) listOf(EntryField.AMOUNT) + (form.registration - EntryField.AMOUNT) else form.editing
+    // 날짜부터 메모까지 유형별로 제공하는 항목만 원래 양식 순서대로 표시한다.
+    val fields = if (registering) form.registration else form.editing
     val advanceIncomeFields = entry == null && type == TransactionType.SALES
+    val advanceExpenseFields = registering && type == TransactionType.PURCHASE
+    val expenseAmountFocus = remember { FocusRequester() }
     var pickerField by rememberSaveable { mutableStateOf<EntryPickerField?>(null) }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -206,7 +193,7 @@ internal fun EntryEditor(
     }
     LaunchedEffect(focusAfterPayment, pickerField, busy) {
         if (focusAfterPayment && pickerField == null && !busy) {
-            // 하단 패널이 사라진 뒤 금액 입력창에 포커스를 준다.
+            // 패널이 닫힌 뒤 신규 수입은 금액, 신규 지출은 거래 내용에 포커스를 준다.
             withFrameNanos { }
             descriptionFocus.requestFocus()
             keyboard?.show()
@@ -234,15 +221,12 @@ internal fun EntryEditor(
     }
 
     // 키패드 여백은 전체 폼에 한 번만 적용한다. 입력 영역만 스크롤하고 하단 버튼은 키패드 위에 고정한다.
-    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
         // 패널 높이는 화면에 맞춰 조절해 작은 화면에서도 폼을 스크롤할 수 있다.
         val panelHeight = (maxHeight * 0.45f).coerceAtMost(320.dp)
-        val stackedActions = registering && maxHeight >= 460.dp && !imeVisible && pickerField == null
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(EntrySpacing)) {
+        Column(Modifier.fillMaxSize()) {
             Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(EntrySpacing)
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     BudgetIconButton(R.drawable.ic_budget_back, R.string.entry_back) { requestExit() }
@@ -301,7 +285,7 @@ internal fun EntryEditor(
                                 LocalDate.ofEpochDay(day).atTime(LocalTime.now()).format(
                                     if (registering) registrationDateFormatter else entryDateFormatter
                                 ),
-                                actionsEnabled, open, shaded = registering
+                                actionsEnabled, open
                             ) {
                                 pickerField = null
                                 focusManager.clearFocus()
@@ -312,25 +296,27 @@ internal fun EntryEditor(
                         EntryField.CATEGORY -> EntrySelectionRow(
                             stringResource(R.string.entry_category),
                             categoryRows.firstOrNull { it.id == activeCategoryId }?.name.orEmpty(),
-                            actionsEnabled, pickerField == EntryPickerField.CATEGORY,
-                            shaded = registering, picker = registering
+                            actionsEnabled, pickerField == EntryPickerField.CATEGORY, picker = true
                         ) { openPicker(EntryPickerField.CATEGORY) }
                         EntryField.PAYMENT -> EntrySelectionRow(
                             stringResource(R.string.entry_payment),
                             methodRows.firstOrNull { it.id == activePaymentId }?.name.orEmpty(),
-                            actionsEnabled, pickerField == EntryPickerField.PAYMENT,
-                            shaded = registering, picker = registering
+                            actionsEnabled, pickerField == EntryPickerField.PAYMENT, picker = true
                         ) { openPicker(EntryPickerField.PAYMENT) }
                         EntryField.DESCRIPTION -> {
                             EntryTextField(
                                 description, stringResource(R.string.entry_description),
-                                closePickerOnFocus.focusRequester(descriptionFocus), enabled = !busy
+                                closePickerOnFocus.focusRequester(descriptionFocus), enabled = !busy,
+                                nextFocus = if (advanceExpenseFields) expenseAmountFocus else null
                             )
                         }
                         EntryField.AMOUNT -> {
-                            val focus = if (showDescription) Modifier else Modifier.focusRequester(descriptionFocus)
-                            if (registering) RegistrationAmount(amount, closePickerOnFocus.then(focus), enabled = !busy)
-                            else EntryTextField(
+                            val focus = when {
+                                !showDescription -> Modifier.focusRequester(descriptionFocus)
+                                advanceExpenseFields -> Modifier.focusRequester(expenseAmountFocus)
+                                else -> Modifier
+                            }
+                            EntryTextField(
                                 amount, stringResource(R.string.entry_amount),
                                 closePickerOnFocus.then(focus), enabled = !busy, numeric = true
                             )
@@ -338,48 +324,34 @@ internal fun EntryEditor(
                         EntryField.VENDOR -> EntrySelectionRow(
                             stringResource(R.string.entry_vendor),
                             vendorRows.firstOrNull { it.id == vendorId }?.name.orEmpty(),
-                            actionsEnabled, pickerField == EntryPickerField.VENDOR,
-                            shaded = registering, picker = registering
+                            actionsEnabled, pickerField == EntryPickerField.VENDOR, picker = true
                         ) { openPicker(EntryPickerField.VENDOR) }
                         EntryField.MEMO -> EntryTextField(
                             memo, stringResource(R.string.entry_memo),
-                            closePickerOnFocus, enabled = !busy, multiline = true,
-                            shaded = registering
+                            closePickerOnFocus, enabled = !busy, multiline = true
                         )
                         EntryField.RECEIPT -> {
                             ReceiptAttachment(
                                 attachment, enabled = !busy && !importing, loading = { importing = it },
-                                showSaveNotice = type == TransactionType.PURCHASE, equalWidthActions = registering
+                                showSaveNotice = type == TransactionType.PURCHASE
                             ) { attachment = it }
                         }
                     }
                 }
             }
-            // 등록은 저장을 넓게, 계속하기는 오른쪽에, 취소는 다음 줄에 배치한다.
-            // 화면이 낮아지면 버튼을 한 줄로 접어 키패드·선택 패널 위의 입력 공간을 남긴다.
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Button(
-                        enabled = canSave, onClick = { submit(false) },
-                        modifier = Modifier.weight(if (stackedActions) 2f else 1f),
-                        shape = if (registering) RoundedCornerShape(10.dp) else ButtonDefaults.shape,
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
-                    ) { Text(stringResource(R.string.entry_save)) }
-                    if (registering) TextButton(
-                        enabled = canSave, onClick = { submit(true) }, modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
-                    ) { Text(stringResource(R.string.entry_save_and_continue)) }
-                    if (!stackedActions) TextButton(
-                        onClick = { requestExit() }, enabled = actionsEnabled, modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
-                    ) { Text(stringResource(R.string.entry_cancel)) }
-                    if (!registering) TextButton(
-                        onClick = { deleting = true }, enabled = actionsEnabled, modifier = Modifier.weight(1f)
-                    ) { Text("삭제") }
-                }
-                if (stackedActions) TextButton(
-                    onClick = { requestExit() }, enabled = actionsEnabled, modifier = Modifier.fillMaxWidth()
-                ) { Text(stringResource(R.string.entry_cancel)) }
+            // 키패드와 선택 패널 위에 한 줄로 고정한다. 수정에서는 기존 삭제 동작을 유지한다.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val action = Modifier.weight(1f).heightIn(min = CompactFieldHeight)
+                val padding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                Button(enabled = canSave, onClick = { submit(false) }, modifier = action,
+                    contentPadding = padding) { Text(stringResource(R.string.entry_save)) }
+                if (registering) OutlinedButton(enabled = canSave, onClick = { submit(true) },
+                    modifier = action, contentPadding = padding) { Text(stringResource(R.string.entry_save_and_continue)) }
+                TextButton(onClick = { requestExit() }, enabled = actionsEnabled, modifier = action,
+                    contentPadding = padding) { Text(stringResource(R.string.entry_cancel)) }
+                if (!registering) TextButton(onClick = { deleting = true }, enabled = actionsEnabled,
+                    modifier = action, contentPadding = padding) { Text("삭제") }
             }
             // 관리 창을 닫으면 현재 입력값과 선택 패널을 그대로 다시 표시한다.
             if (management == null) pickerField?.let { field ->
@@ -397,11 +369,13 @@ internal fun EntryEditor(
                     when (field) {
                         EntryPickerField.CATEGORY -> {
                             categoryId = id
-                            if (advanceIncomeFields) pickerField = EntryPickerField.PAYMENT
+                            if (advanceIncomeFields || (advanceExpenseFields && id != null)) {
+                                pickerField = EntryPickerField.PAYMENT
+                            }
                         }
                         EntryPickerField.PAYMENT -> {
                             paymentId = id
-                            focusAfterPayment = advanceIncomeFields
+                            focusAfterPayment = advanceIncomeFields || (advanceExpenseFields && id != null)
                         }
                         EntryPickerField.VENDOR -> vendorId = id
                     }

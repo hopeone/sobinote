@@ -232,7 +232,7 @@ private fun ManagementRows(
                             customActions = actions
                         },
                         contentAlignment = Alignment.Center
-                    ) { Text("☰", color = MaterialTheme.colorScheme.primary) }
+                    ) { Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_budget_drag), null, tint = MaterialTheme.colorScheme.primary) }
                 }
                 Text(option.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 TextButton(onClick = { edit(option.id) }, enabled = !busy && !dragging) { Text("수정") }
