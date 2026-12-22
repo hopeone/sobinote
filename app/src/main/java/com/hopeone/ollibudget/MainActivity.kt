@@ -121,6 +121,7 @@ private fun BudgetApp(model: BudgetViewModel) {
     Scaffold(
         bottomBar = {
             if (currentId == null) BudgetNavigation(tab) {
+                if (model.backupRunning.value) return@BudgetNavigation
                 legacy = false
                 fromYear = false
                 tab = it
@@ -195,7 +196,7 @@ private fun BudgetApp(model: BudgetViewModel) {
                         monthText = YearMonth.from(it).toString()
                         requestedDay = it.toEpochDay()
                         todayRequest++
-                    }) { tab = 4 }
+                    })
                     1 -> if (legacy) HistoryScreen(entries, categories, methods, edit, todayRequest, requestedDay)
                     else CalendarScreen(entries, categories, methods, YearMonth.parse(monthText),
                         { monthText = it.toString() }, { legacy = true }, edit,

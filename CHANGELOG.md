@@ -1,5 +1,14 @@
 # 변경 이력
 
+## 2026-12-23 · 소비노트 v2.0 (버전 코드 11) · 수동 백업과 안전 복원
+
+- BudgetScreens.kt, MainActivity.kt에서 홈 상단 설정 버튼을 제거하고 오른쪽 끝에 검색을 유지했습니다.
+- SettingsScreen.kt, DriveSyncScreen.kt에서 기본 설정, 백업 및 복원, 앱 정보를 구분했습니다. Google 계정 연결과 기기명 설정을 유지했습니다.
+- DriveBackupClient.kt, BackupArchive.kt에서 새 Drive 백업 파일 생성, 메타데이터 표시, 이전 형식 읽기, 복원 전 비교와 로컬 안전 백업을 구현했습니다. 동기화와 거래 병합은 사용하지 않습니다.
+- BudgetDatabase.kt, BudgetViewModel.kt에서 복원 전 변경 감지와 작업 중복 방지를 추가했습니다. 거래 교체 중 건수와 금액을 확인하고 기존 영수증을 보존합니다.
+- UpdateCheck.kt에서 설치 버전과 GitHub 최신 정식 버전을 비교하고 공개 접근이 어려운 경우 안내합니다.
+- AndroidManifest.xml과 data_extraction_rules.xml에서 자동 백업과 기기 이전을 제한하고 .gitignore의 비밀정보 제외 항목을 보완했습니다.
+
 ## 2026-12-22 · 소비노트 1.9 (버전 코드 10) · 달력과 연간 통계
 
 - MainActivity.kt, strings.xml에서 하단 거래내역을 달력으로 변경하고 기존 필터와 상세 통계를 별도 버튼으로 유지했습니다.

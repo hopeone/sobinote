@@ -9,7 +9,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class DriveBackup(val id: String, val deviceName: String, val createdAt: String)
+internal data class DriveBackup(val id: String, val info: BackupInfo, val checksum: String)
 
 internal class DriveFailure(val status: Int) : Exception()
 
@@ -26,7 +26,7 @@ internal class DriveBackupClient(private val token: String) {
                 val url = Uri.parse("$API/files").buildUpon()
                     .appendQueryParameter("spaces", "appDataFolder")
                     .appendQueryParameter("q", "trashed = false and appProperties has { key='kind' and value='olli-budget-v1' }")
-                    .appendQueryParameter("fields", "nextPageToken,files(id,createdTime,appProperties)")
+                    .appendQueryParameter("fields", "nextPageToken,files(id,createdTime,appProperties,size,sha256Checksum)")
                     .appendQueryParameter("orderBy", "createdTime desc")
                     .appendQueryParameter("pageSize", "100")
                 page?.let { url.appendQueryParameter("pageToken", it) }
@@ -34,7 +34,15 @@ internal class DriveBackupClient(private val token: String) {
                 val files = body.optJSONArray("files") ?: JSONArray()
                 for (index in 0 until files.length()) {
                     val file = files.getJSONObject(index)
-                    add(DriveBackup(file.getString("id"), file.getString("appProperties", "device"), file.getString("createdTime")))
+                    val props = file.getJSONObject("appProperties")
+                    val info = BackupInfo(
+                        props.optString("device", "이름 없는 기기"), props.optString("model"),
+                        java.time.Instant.parse(props.optString("created", file.getString("createdTime"))),
+                        props.optString("app"), props.optInt("format", 1), props.optInt("count", -1),
+                        props.optString("first").toLongOrNull(), props.optString("last").toLongOrNull(),
+                        file.getLong("size")
+                    )
+                    add(DriveBackup(file.getString("id"), info, file.optString("sha256Checksum")))
                 }
                 page = body.optString("nextPageToken").ifBlank { null }
             } while (page != null)
@@ -42,9 +50,12 @@ internal class DriveBackupClient(private val token: String) {
     }
 
     // 큰 사진 백업을 메모리에 올리지 않고 Drive의 재개 가능 업로드 세션으로 전송한다.
-    suspend fun upload(file: File, device: String) = withContext(Dispatchers.IO) {
-        val metadata = JSONObject().put("name", "ollibudget.zip").put("parents", JSONArray().put("appDataFolder"))
-            .put("appProperties", JSONObject().put("kind", "olli-budget-v1").put("device", device))
+    suspend fun upload(file: File, info: BackupInfo) = withContext(Dispatchers.IO) {
+        val props = info.properties()
+        // Drive의 appProperties는 문자열 쌍만 허용한다.
+        props.keys().asSequence().toList().forEach { props.put(it, props.getString(it)) }
+        val metadata = JSONObject().put("name", info.filename()).put("parents", JSONArray().put("appDataFolder"))
+            .put("appProperties", props)
         val session = connect("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable", "POST").request {
             val bytes = metadata.toString().toByteArray()
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
@@ -67,10 +78,15 @@ internal class DriveBackupClient(private val token: String) {
         }
     }
 
-    suspend fun download(id: String, file: File) = withContext(Dispatchers.IO) {
-        connect("$API/files/${Uri.encode(id)}?alt=media").request {
+    suspend fun download(item: DriveBackup, file: File) = withContext(Dispatchers.IO) {
+        connect("$API/files/${Uri.encode(item.id)}?alt=media").request {
             checkSuccess()
             inputStream.use { input -> file.outputStream().use { input.copyLimited(it, MAX_BACKUP_BYTES + 8 * 1024 * 1024) } }
+            require(file.length() == item.info.bytes)
+            if (item.checksum.isNotBlank()) {
+                val actual = file.digest().joinToString("") { "%02x".format(it) }
+                require(actual.equals(item.checksum, ignoreCase = true))
+            }
         }
     }
 
@@ -97,7 +113,5 @@ internal class DriveBackupClient(private val token: String) {
     private companion object {
         const val API = "https://www.googleapis.com/drive/v3"
 
-        fun JSONObject.getString(parent: String, key: String): String =
-            getJSONObject(parent).optString(key, "이름 없는 기기")
     }
 }

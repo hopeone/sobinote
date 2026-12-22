@@ -1,6 +1,11 @@
 package com.hopeone.ollibudget
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.res.painterResource
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -41,7 +46,7 @@ internal fun SettingsScreen(
     fixedSection: Int? = null,
     fixedType: TransactionType? = null
 ) {
-    var selectedSection by rememberSaveable { mutableIntStateOf(0) }
+    var selectedSection by rememberSaveable { mutableIntStateOf(3) }
     var selectedType by rememberSaveable { mutableStateOf(TransactionType.SALES) }
     val section = fixedSection ?: selectedSection
     val type = fixedType ?: selectedType
@@ -64,10 +69,16 @@ internal fun SettingsScreen(
         if (section == 0) model.saveCategories(categoryRows.map { it.copy(position = positions.getValue(it.id)) })
         if (section == 1) model.savePaymentMethods(methodRows.map { it.copy(position = positions.getValue(it.id)) })
     }
-    if (fixedSection == null) Choice("관리", labels.indices.toList(), section, { labels[it] }) { selectedSection = it }
     if (section == 3) {
-        AppSettings(model)
+        AppSettings(model) { selectedSection = it }
         return
+    }
+    if (fixedSection == null) {
+        BackHandler { selectedSection = 3 }
+        TextButton({ selectedSection = 3 }) {
+            Icon(painterResource(R.drawable.ic_budget_back), null)
+            Text("${labels[section]} 관리")
+        }
     }
     if (section != 2 && fixedType == null) Choice("거래 유형", TransactionType.entries, type, { it.label }) { selectedType = it }
     Button(onClick = { editId = 0L }, enabled = !busy) { Text("${labels[section]} 추가") }
@@ -244,19 +255,52 @@ private fun ManagementRows(
 }
 
 @Composable
-private fun AppSettings(model: BudgetViewModel) {
-    var showDrive by rememberSaveable { mutableStateOf(false) }
-    if (showDrive) {
-        DriveSyncScreen(model) { showDrive = false }
+private fun AppSettings(model: BudgetViewModel, manage: (Int) -> Unit) {
+    var drive by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    drive?.let { restore ->
+        DriveSyncScreen(model, restore) { drive = null }
         return
     }
     val context = LocalContext.current
     val dark by model.darkTheme.collectAsState()
-    val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
-    Choice("테마", listOf(true, false), dark, { if (it) "차콜·골드" else "화이트·인디고" }, change = model::setDarkTheme)
-    OutlinedButton(onClick = {
-        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-    }) { Text("알림 설정") }
-    OutlinedButton(onClick = { showDrive = true }) { Text(stringResource(R.string.drive_sync_title)) }
-    Text("앱 버전 ${version.orEmpty()}", Modifier.padding(vertical = 12.dp))
+    val version = remember(context) { installedVersion(context) }
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+        SettingsHeading("기본 설정")
+        SettingsItem("카테고리 관리", R.drawable.ic_budget_categories) { manage(0) }
+        SettingsItem("거래수단 관리", R.drawable.ic_budget_receipt) { manage(1) }
+        SettingsItem("거래처 관리", R.drawable.ic_budget_vendor) { manage(2) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_budget_settings), null, Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+            Choice("테마", listOf(true, false), dark, { if (it) "차콜·골드" else "화이트·인디고" }, change = model::setDarkTheme)
+        }
+        SettingsItem("알림 설정", R.drawable.ic_budget_bell) {
+            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+        }
+        SettingsHeading("백업 및 복원")
+        SettingsItem(stringResource(R.string.drive_backup_now), R.drawable.ic_budget_backup) { drive = false }
+        SettingsItem(stringResource(R.string.drive_restore), R.drawable.ic_budget_restore) { drive = true }
+        SettingsHeading("앱 정보")
+        Text("소비노트", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("현재 버전")
+            Text("v$version")
+        }
+        UpdateCheck(version)
+    }
+}
+
+@Composable
+private fun SettingsHeading(title: String) {
+    HorizontalDivider(Modifier.padding(vertical = 10.dp))
+    Text(title, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+}
+
+@Composable
+internal fun SettingsItem(title: String, icon: Int, enabled: Boolean = true, click: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = click).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(icon), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(title, Modifier.padding(start = 12.dp))
+    }
 }

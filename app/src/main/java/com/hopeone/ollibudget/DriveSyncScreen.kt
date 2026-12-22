@@ -34,34 +34,32 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-private enum class SyncAction { CONNECT, BACKUP, LIST }
-private val syncDate = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
-private val driveScopes = listOf(
-    Scope("https://www.googleapis.com/auth/drive.appdata"),
-    Scope("openid"),
-    Scope("https://www.googleapis.com/auth/userinfo.email")
-)
+import androidx.compose.foundation.clickable
+import java.time.LocalDate
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-// 사용자가 요청한 작업에만 Drive 권한을 사용한다. 계정 주소만 로컬에 기억하고 토큰은 저장하지 않는다.
-@Composable
-internal fun DriveSyncScreen(model: BudgetViewModel, close: () -> Unit) {
-    val context = LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences("drive_sync", Context.MODE_PRIVATE) }
-    val authorization = remember(context) { Identity.getAuthorizationClient(context) }
-    val scope = rememberCoroutineScope()
-    var email by remember { mutableStateOf(prefs.getString("email", null)) }
-    val defaultDevice = remember { Build.MODEL.trim().take(25).ifBlank { "Android" } }
-    var device by rememberSaveable { mutableStateOf(prefs.getString("device", defaultDevice).orEmpty()) }
-    var last by remember { mutableLongStateOf(prefs.getLong("last_sync", 0)) }
-    var busy by remember { mutableStateOf(false) }
-    var pending by rememberSaveable { mutableStateOf<SyncAction?>(null) }
-    var message by rememberSaveable { mutableStateOf<String?>(null) }
-    var backups by remember { mutableStateOf<List<DriveBackup>?>(null) }
-    var selected by remember { mutableStateOf<DriveBackup?>(null) }
-    var restoreToken by remember { mutableStateOf<String?>(null) }
+private enum class BackupAction { CONNECT, BACKUP, LIST }
+private val backupDate = DateTimeFormatter.ofPattern("yyyy.MM.dd a h:mm", Locale.KOREA).withZone(ZoneId.systemDefault())
+private val tradeDate = DateTimeFormatter.ofPattern("yyyy.MM.dd", Locale.KOREA)
+private fun dayText(day: Long?) = day?.let { tradeDate.format(LocalDate.ofEpochDay(it)) } ?: "없음"
+private fun BackupInfo.label(): String = buildString {
+    appendLine(backupDate.format(created))
+    append(device)
+    if (model.isNotBlank() && device != model) append(" ($model)")
+    appendLine()
+    append(if (count < 0) "이전 형식 · 선택 후 상세 확인" else "거래 ${money(count)}건")
+    append(" / " + String.format(Locale.KOREA, "%.2fMB", bytes / 1048576.0))
+    if (app.isNotBlank()) append("\n소비노트 v$app")
+    if (first != null) append("\n${dayText(first)} ~ ${dayText(last)}")
+}
 
-    fun failure(error: Exception) = when (error) {
-        is BackupConflict -> "기존 거래 또는 사진과 충돌했습니다. 기존 데이터는 유지했습니다."
+internal fun backupFailure(error: Exception) = when (error) {
+        is EmptyBackup -> "거래가 없는 백업은 사용할 수 없습니다."
+        is ChangedData -> "비교 이후 거래가 변경되었습니다. 백업을 다시 선택해 주세요."
+        is SafetyFailure -> "로컬 안전 백업을 만들지 못해 복원을 중단했습니다. 저장 공간과 영수증 파일을 확인해 주세요."
+        is java.util.zip.ZipException -> "손상된 백업 파일입니다. 복원할 수 없습니다."
         is DriveFailure -> when (error.status) {
             401, 403 -> "Google Drive 접근 권한을 확인해 주세요. 로그아웃 후 다시 연결할 수 있습니다."
             404 -> "선택한 백업을 Google Drive에서 찾지 못했습니다."
@@ -74,51 +72,75 @@ internal fun DriveSyncScreen(model: BudgetViewModel, close: () -> Unit) {
         else -> "백업을 처리하지 못했습니다. 백업 형식과 파일 상태를 확인해 주세요."
     }
 
-    fun updateLastSync() {
-        last = System.currentTimeMillis()
-        prefs.edit().putLong("last_sync", last).apply()
+private val driveScopes = listOf(
+    Scope("https://www.googleapis.com/auth/drive.appdata"),
+    Scope("openid"),
+    Scope("https://www.googleapis.com/auth/userinfo.email")
+)
+
+// 사용자가 요청한 작업에만 Drive 권한을 사용한다. 계정 주소만 로컬에 기억하고 토큰은 저장하지 않는다.
+@Composable
+internal fun DriveSyncScreen(model: BudgetViewModel, restore: Boolean, close: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("drive_sync", Context.MODE_PRIVATE) }
+    val authorization = remember(context) { Identity.getAuthorizationClient(context) }
+    val scope = rememberCoroutineScope()
+    var email by remember { mutableStateOf(prefs.getString("email", null)) }
+    val defaultDevice = remember { Build.MODEL.trim().take(25).ifBlank { "Android" } }
+    var device by rememberSaveable { mutableStateOf(prefs.getString("device", defaultDevice).orEmpty()) }
+    val archive = remember { BackupArchive(context.applicationContext) }
+    val running by model.backupRunning.collectAsState()
+    val resultMessage by model.backupMessage.collectAsState()
+    val current by model.entries.collectAsState()
+    var loading by remember { mutableStateOf(false) }
+    var pending by rememberSaveable { mutableStateOf<BackupAction?>(null) }
+    val busy = loading || running || pending != null
+    var message by rememberSaveable { mutableStateOf<String?>(null) }
+    var backups by remember { mutableStateOf<List<DriveBackup>>(emptyList()) }
+    var selected by remember { mutableStateOf<Pair<File, BackupInfo>?>(null) }
+    var local by remember { mutableStateOf<List<File>>(emptyList()) }
+    var restoreToken by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(restore, running) {
+        if (restore && !running) local = archive.localFiles()
     }
 
     fun runAction(block: suspend () -> Unit) {
-        if (busy) return
-        busy = true
+        if (loading || running) return
+        loading = true
         scope.launch {
             try { block() }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) { message = failure(error) }
-            finally { busy = false }
+            catch (error: Exception) { message = backupFailure(error) }
+            finally { loading = false }
         }
     }
 
-    suspend fun perform(action: SyncAction, result: AuthorizationResult) {
+    suspend fun perform(action: BackupAction, result: AuthorizationResult) {
         val token = checkNotNull(result.accessToken)
         val client = DriveBackupClient(token)
         val account = client.accountEmail()
-        if (action != SyncAction.CONNECT && email != account) {
+        if (action != BackupAction.CONNECT && email != account) {
             message = "연결된 계정과 선택한 Google 계정이 다릅니다. 계정을 다시 연결해 주세요."
             return
         }
         when (action) {
-            SyncAction.CONNECT -> {
+            BackupAction.CONNECT -> {
                 email = account
                 prefs.edit().putString("email", account).apply()
             }
-            SyncAction.BACKUP -> {
-                val file = File.createTempFile("olli-backup-", ".zip", context.cacheDir)
+            BackupAction.BACKUP -> model.runBackup {
+                val file = File.createTempFile("sobinote-", ".zip", context.cacheDir)
                 try {
-                    BackupArchive(context).write(file)
-                    client.upload(file, device.trim().ifBlank { defaultDevice })
-                    updateLastSync()
-                    message = "Google Drive에 백업했습니다."
+                    val info = archive.write(file)
+                    client.upload(file, info)
+                    "Google Drive에 거래 ${money(info.count)}건을 백업했습니다."
                 } finally { file.delete() }
             }
-            SyncAction.LIST -> {
-                val items = client.list()
-                if (items.isEmpty()) message = "복원할 백업이 없습니다."
-                else {
-                    restoreToken = token
-                    backups = items
-                }
+            BackupAction.LIST -> {
+                backups = client.list().sortedByDescending { it.info.created }
+                restoreToken = token
+                if (backups.isEmpty()) message = "Google Drive에 복원할 백업이 없습니다."
             }
         }
     }
@@ -131,7 +153,7 @@ internal fun DriveSyncScreen(model: BudgetViewModel, close: () -> Unit) {
         }
     }
 
-    fun start(action: SyncAction) = runAction {
+    fun start(action: BackupAction) = runAction {
         val builder = AuthorizationRequest.builder().setRequestedScopes(driveScopes)
         email?.let { builder.setAccount(Account(it, "com.google")) }
         val result = authorization.authorize(builder.build()).awaitResult()
@@ -146,7 +168,7 @@ internal fun DriveSyncScreen(model: BudgetViewModel, close: () -> Unit) {
     fun logOut() = runAction {
         val account = email
         email = null
-        last = 0
+        backups = emptyList()
         restoreToken = null
         prefs.edit().remove("email").remove("last_sync").apply()
         if (account != null) {
@@ -165,7 +187,7 @@ internal fun DriveSyncScreen(model: BudgetViewModel, close: () -> Unit) {
     ) {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             BudgetIconButton(R.drawable.ic_budget_back, R.string.entry_back, action = ::goBack)
-            Text(stringResource(R.string.drive_sync_title), style = MaterialTheme.typography.headlineSmall,
+            Text(stringResource(if (restore) R.string.drive_restore else R.string.drive_backup_now), style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.primary)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
@@ -175,77 +197,96 @@ internal fun DriveSyncScreen(model: BudgetViewModel, close: () -> Unit) {
                 Text(email ?: stringResource(R.string.drive_no_account), style = MaterialTheme.typography.bodySmall)
             }
             TextButton(enabled = !busy && pending == null, onClick = {
-                if (email == null) start(SyncAction.CONNECT) else logOut()
+                if (email == null) start(BackupAction.CONNECT) else logOut()
             }) { Text(stringResource(if (email == null) R.string.drive_login else R.string.drive_logout)) }
         }
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(device, {
-                    if (it.toByteArray().size <= 80) {
-                        device = it
-                        prefs.edit().putString("device", it.trim().ifBlank { defaultDevice }).apply()
-                    }
-                }, modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
-                    label = { Text(stringResource(R.string.drive_device)) })
+        val available = email != null && !busy
+        if (busy) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(if (running && restore) "안전 백업 생성 및 복원 중…" else if (running) "백업 생성 및 전송 중…" else "확인 중…")
+        }
+        if (!restore) {
+            OutlinedTextField(device, {
+                if (it.toByteArray().size <= 80) {
+                    device = it
+                    prefs.edit().putString("device", it.trim().ifBlank { defaultDevice }).apply()
+                }
+            }, modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
+                label = { Text(stringResource(R.string.drive_device)) })
+            Text("거래와 영수증, 분류, 거래처, 테마를 새 파일로 저장합니다. 기존 백업은 유지됩니다.")
+            Button({ start(BackupAction.BACKUP) }, Modifier.fillMaxWidth(), enabled = available) { Text("백업 만들기") }
+        } else {
+            Button({ start(BackupAction.LIST) }, Modifier.fillMaxWidth(), enabled = available) { Text("Google Drive 백업 목록 보기") }
+            backups.forEach { item ->
                 HorizontalDivider()
-                Text(stringResource(R.string.drive_last_sync))
-                Text(if (last == 0L) stringResource(R.string.drive_never) else syncDate.format(Instant.ofEpochMilli(last)))
+                Text(item.info.label(), Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                    runAction {
+                        val file = File.createTempFile("restore-", ".zip", context.cacheDir)
+                        try {
+                            DriveBackupClient(checkNotNull(restoreToken)).download(item, file)
+                            selected = file to archive.inspect(file, item.info)
+                        } finally { if (selected?.first != file) file.delete() }
+                    }
+                }.padding(vertical = 8.dp))
+            }
+            HorizontalDivider()
+            Text("이 기기의 안전 백업", color = MaterialTheme.colorScheme.primary)
+            if (local.isEmpty()) Text("복원 직전에 만든 안전 백업이 여기에 표시됩니다.")
+            local.forEach { file ->
+                Text(backupDate.format(Instant.ofEpochMilli(file.lastModified())) + " · " +
+                    android.text.format.Formatter.formatFileSize(context, file.length()),
+                    Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                        runAction { selected = file to archive.inspect(file) }
+                    }.padding(vertical = 12.dp))
             }
         }
-        val available = email != null && !busy && pending == null
-        Button(onClick = { start(SyncAction.BACKUP) }, modifier = Modifier.fillMaxWidth(), enabled = available) {
-            Text(stringResource(R.string.drive_backup_now))
-        }
-        OutlinedButton(onClick = { start(SyncAction.LIST) }, modifier = Modifier.fillMaxWidth(), enabled = available) {
-            Text(stringResource(R.string.drive_restore))
-        }
-        Text(stringResource(R.string.drive_backup_note), style = MaterialTheme.typography.bodySmall)
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 
-    backups?.let { items ->
+    selected?.let { (file, info) ->
+        val rows = current
+        val last = rows.maxOfOrNull { it.day }
+        val outdated = info.count < rows.size || (last != null && (info.last ?: Long.MIN_VALUE) < last) ||
+            rows.any { (it.savedAt ?: 0L) > info.created.toEpochMilli() }
+        val temporary = file.parentFile == context.cacheDir
+        fun cancel() {
+            if (temporary) file.delete()
+            selected = null
+        }
+        DisposableEffect(file) {
+            onDispose { if (temporary && !model.backupRunning.value) file.delete() }
+        }
         AlertDialog(
-            onDismissRequest = { backups = null; restoreToken = null },
-            title = { Text(stringResource(R.string.drive_pick_backup)) },
+            onDismissRequest = ::cancel,
+            title = { Text("복원 전 비교") },
             text = {
-                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                    items.forEach { item ->
-                        TextButton(onClick = { backups = null; selected = item }) {
-                            Text("${item.deviceName} (${syncDate.format(Instant.parse(item.createdAt))})")
-                        }
-                    }
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("현재 기기 · 거래 ${money(rows.size)}건\n마지막 거래일 ${dayText(last)}")
+                    HorizontalDivider()
+                    Text(info.label())
+                    Text("백업 마지막 거래일 ${dayText(info.last)}")
+                    if (outdated) Text("주의! 현재보다 거래가 적거나 오래된 백업입니다.",
+                        color = MaterialTheme.colorScheme.error, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text(stringResource(R.string.drive_restore_note))
                 }
             },
-            confirmButton = { TextButton(onClick = { backups = null; restoreToken = null }) { Text(stringResource(R.string.entry_cancel)) } }
-        )
-    }
-    selected?.let { item ->
-        AlertDialog(
-            onDismissRequest = { selected = null; restoreToken = null },
-            title = { Text(stringResource(R.string.drive_confirm_restore)) },
-            text = { Text(stringResource(R.string.drive_restore_note)) },
             confirmButton = {
-                TextButton(onClick = {
-                    val token = restoreToken
-                    selected = null
-                    restoreToken = null
-                    if (token != null) runAction {
-                        val file = File.createTempFile("olli-restore-", ".zip", context.cacheDir)
+                TextButton({
+                    model.runBackup {
                         try {
-                            DriveBackupClient(token).download(item.id, file)
-                            model.setDarkTheme(BackupArchive(context).restore(file))
-                            updateLastSync()
-                            message = "백업 데이터를 복원했습니다."
-                        } finally { file.delete() }
+                            model.setDarkTheme(archive.restore(file, rows))
+                            "거래 ${money(info.count)}건을 복원하고 금액을 확인했습니다."
+                        } finally { if (temporary) file.delete() }
                     }
-                }) { Text(stringResource(R.string.drive_restore)) }
+                    selected = null
+                }, enabled = !busy) { Text("복원하기") }
             },
-            dismissButton = { TextButton(onClick = { selected = null; restoreToken = null }) { Text(stringResource(R.string.entry_cancel)) } }
+            dismissButton = { TextButton(::cancel) { Text("취소") } }
         )
     }
-    message?.let { value ->
-        AlertDialog(onDismissRequest = { message = null }, text = { Text(value) },
-            confirmButton = { TextButton(onClick = { message = null }) { Text("확인") } })
+    (message ?: resultMessage)?.let { value ->
+        fun dismiss() { message = null; model.clearBackupMessage() }
+        AlertDialog(onDismissRequest = ::dismiss, text = { Text(value) },
+            confirmButton = { TextButton(::dismiss) { Text("확인") } })
     }
 }
 

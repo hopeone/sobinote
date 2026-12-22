@@ -102,6 +102,27 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
     fun saveVendor(row: Vendor, done: () -> Unit = {}) = write(done) { dao.saveVendor(row) }
     fun saveBatch(rows: List<BudgetEntry>, done: () -> Unit) = write(done) { dao.createEntries(rows, System.currentTimeMillis()) }
 
+    // 구성 변경 중에도 백업과 복원이 중복 실행되지 않도록 화면보다 오래 유지한다.
+    private val running = MutableStateFlow(false)
+    val backupRunning = running.asStateFlow()
+    private val backupResult = MutableStateFlow<String?>(null)
+    val backupMessage = backupResult.asStateFlow()
+    fun clearBackupMessage() { backupResult.value = null }
+
+    internal fun runBackup(task: suspend () -> String) {
+        if (mutableBusy.value || !running.compareAndSet(false, true)) return
+        mutableBusy.value = true
+        viewModelScope.launch {
+            try { backupResult.value = task() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { backupResult.value = backupFailure(e) }
+            finally {
+                mutableBusy.value = false
+                running.value = false
+            }
+        }
+    }
+
     fun clearError() { mutableError.value = null }
 
     internal fun save(entry: BudgetEntry, session: String, keepOpen: Boolean) {

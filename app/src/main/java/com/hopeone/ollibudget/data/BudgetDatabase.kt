@@ -132,6 +132,10 @@ interface BudgetDao {
 
     @Query("SELECT * FROM entries ORDER BY day DESC, id DESC")
     fun entries(): kotlinx.coroutines.flow.Flow<List<BudgetEntry>>
+
+    // 비교 화면을 본 뒤 다른 작업에서 거래가 변경됐다면 교체를 중단한다.
+    @Query("SELECT * FROM entries ORDER BY day DESC, id DESC")
+    suspend fun restoreSnapshot(): List<BudgetEntry>
 }
 
 @Database(

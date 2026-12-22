@@ -81,7 +81,7 @@ internal fun <T> Choice(label: String, values: List<T>, selected: T, title: (T) 
 internal fun Home(
     entries: List<BudgetEntry>, categories: List<Category>, methods: List<PaymentMethod>,
     edit: (Long) -> Unit,
-    onToday: (LocalDate) -> Unit = {}, openSettings: () -> Unit = {}
+    onToday: (LocalDate) -> Unit = {}
 ) {
     var selectedMonth by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -94,7 +94,7 @@ internal fun Home(
             HomeSummary.BALANCE.includes(it.type) &&
             (it.description.contains(query.trim(), true) || it.memo.contains(query.trim(), true))
     }.sortedWith(compareByDescending<BudgetEntry> { it.day }.thenByDescending { it.savedAt }.thenByDescending { it.id })
-    // 월 이동과 집계는 목록 밖에 고정한다. 좁은 화면에서도 검색·설정·오늘을 유지한다.
+    // 월 이동과 집계는 목록 밖에 고정한다. 좁은 화면에서도 검색·오늘을 유지한다.
     val palette = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -117,7 +117,6 @@ internal fun Home(
                 Text(stringResource(R.string.home_today))
             }
             BudgetIconButton(R.drawable.ic_budget_search, R.string.home_search, palette.primary) { searchOpen = true }
-            BudgetIconButton(R.drawable.ic_budget_settings, R.string.home_settings, palette.primary, openSettings)
         }
         if (monthPicker) {
             var year by rememberSaveable { mutableIntStateOf(month.year) }
