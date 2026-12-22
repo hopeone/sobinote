@@ -112,18 +112,27 @@ private fun BudgetApp(model: BudgetViewModel) {
             if (currentId == null) BudgetNavigation(tab) { tab = it }
         },
         floatingActionButton = {
-            if ((tab == 0 || tab == 1) && currentId == null) ExtendedFloatingActionButton(
-                modifier = Modifier.testTag("add-entry"),
-                onClick = {
+            if ((tab == 0 || tab == 1) && currentId == null) {
+                val addEntry = {
                     if (!model.busy.value && model.paymentDefaults.value != null) {
                         newType = TransactionType.PURCHASE
                         edit(0L)
                     }
-                }, text = { Text(stringResource(R.string.budget_add)) },
-                icon = { Icon(painterResource(R.drawable.ic_budget_add), null) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            )
+                }
+                // 홈만 48dp 원형 버튼으로 줄이고 거래내역의 기존 버튼은 유지한다.
+                if (tab == 0) FloatingActionButton(
+                    onClick = addEntry, modifier = Modifier.testTag("add-entry").size(48.dp),
+                    shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary
+                ) {
+                    Icon(painterResource(R.drawable.ic_budget_add), stringResource(R.string.budget_add))
+                } else ExtendedFloatingActionButton(
+                    modifier = Modifier.testTag("add-entry"), onClick = addEntry,
+                    text = { Text(stringResource(R.string.budget_add)) },
+                    icon = { Icon(painterResource(R.drawable.ic_budget_add), null) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            }
         }
     ) { padding ->
         // 등록·수정에서는 입력 폼만 안쪽 여백을 두고 선택 패널은 화면 양 끝까지 펼친다.

@@ -18,7 +18,7 @@ class HomeSummaryUiTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun narrowLightHomeKeepsFullAmountAndTwoColumns() {
+    fun narrowLightHomeKeepsFullAmountAndFourColumns() {
         val entry = BudgetEntry(1L, TransactionType.DAILY_SALES.code, LocalDate.now().toEpochDay(), "", Long.MAX_VALUE)
         compose.setContent {
             OlliBudgetTheme(darkTheme = false) {
@@ -29,7 +29,8 @@ class HomeSummaryUiTest {
         }
         fun bounds(label: String) = compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
         check(bounds("수입").top == bounds("지출").top && bounds("수입").left < bounds("지출").left)
-        check(bounds("합계").top == bounds("매출").top && bounds("합계").top > bounds("수입").top)
+        check(bounds("합계").top == bounds("매출").top && bounds("합계").top == bounds("수입").top)
+        check(bounds("지출").left < bounds("합계").left && bounds("합계").left < bounds("매출").left)
         val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
         compose.onNodeWithText("9,223,372,036,854,775,807원").performSemanticsAction(
             androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult
@@ -52,7 +53,22 @@ class HomeSummaryUiTest {
     }
 
     @Test
-    fun cardsAreReadOnlyAndHomeListShowsOnlyIncomeAndExpenses() {
+    fun summaryStaysFixedWhenScrolling() {
+        val day = LocalDate.now().toEpochDay()
+        val rows = (1L..50L).map { BudgetEntry(it, TransactionType.PURCHASE.code, day, "거래 $it", 100L) }
+        compose.setContent { OlliBudgetTheme { Home(rows, emptyList(), emptyList(), edit = {}) } }
+        val top = compose.onNodeWithText("수입").fetchSemanticsNode().boundsInRoot.top
+        compose.onNodeWithText("일 합계 -5,000원").assertIsDisplayed()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(48)
+        check(compose.onNodeWithText("수입").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top == top)
+        compose.onNodeWithContentDescription("이전 달").performClick()
+        compose.onNodeWithText("거래 내역이 없습니다.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("다음 달").performClick()
+        compose.onNodeWithText("일 합계 -5,000원").assertIsDisplayed()
+    }
+
+    @Test
+    fun summariesAreReadOnlyAndHomeListShowsOnlyIncomeAndExpenses() {
         val day = LocalDate.now().toEpochDay()
         val entries = listOf(
             BudgetEntry(1L, TransactionType.SALES.code, day, "정산 입금", 100_000L),
