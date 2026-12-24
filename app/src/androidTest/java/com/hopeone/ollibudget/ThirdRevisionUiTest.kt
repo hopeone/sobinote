@@ -156,7 +156,7 @@ class ThirdRevisionUiTest {
         if (type == TransactionType.DAILY_SALES) compose.onNodeWithText("사진 선택").assertDoesNotExist()
         val amount = compose.onNode(hasSetTextAction() and hasText("금액"))
         amount.performTextInput("9000")
-        compose.onNodeWithText("계속하기").assertIsDisplayed().performClick()
+        compose.onNodeWithText("저장 후 계속").assertIsDisplayed().performClick()
         compose.runOnIdle {
             assertEquals(9_000L, rows.single().amount)
             assertEquals("", rows.single().description)
@@ -209,7 +209,7 @@ class ThirdRevisionUiTest {
         assertTrue(rows.zipWithNext().all { (before, after) -> before.top < after.top })
         if (!editing) {
             val save = compose.onNodeWithText("저장").getUnclippedBoundsInRoot()
-            val more = compose.onNodeWithText("계속하기").getUnclippedBoundsInRoot()
+            val more = compose.onNodeWithText("저장 후 계속").getUnclippedBoundsInRoot()
             assertTrue(save.left < more.left && save.top == more.top)
         }
         amount.performTextReplacement("2500")

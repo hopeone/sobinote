@@ -85,13 +85,16 @@ private fun EntryTextField(
     numeric: Boolean = false, multiline: Boolean = false, nextFocus: FocusRequester? = null
 ) {
     val palette = MaterialTheme.colorScheme
+    // 금액만 한 단계 크게 표시하고 같은 자릿수의 숫자 폭을 일정하게 유지한다.
+    val valueStyle = if (numeric) MaterialTheme.typography.titleLarge.copy(
+        fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"
+    ) else MaterialTheme.typography.bodyLarge
     var focused by remember { mutableStateOf(false) }
     BasicTextField(
         state = state, modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
         enabled = enabled,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(
-            textAlign = TextAlign.End, color = if (enabled) palette.onSurface else palette.onSurfaceVariant,
-            fontWeight = if (numeric) FontWeight.SemiBold else FontWeight.Normal
+        textStyle = valueStyle.copy(
+            textAlign = TextAlign.End, color = if (enabled) palette.onSurface else palette.onSurfaceVariant
         ),
         cursorBrush = SolidColor(palette.primary),
         lineLimits = if (multiline) TextFieldLineLimits.MultiLine() else TextFieldLineLimits.SingleLine,
@@ -111,10 +114,11 @@ private fun EntryTextField(
                 Text(label, Modifier.width(EntryLabelWidth), style = MaterialTheme.typography.bodyMedium,
                     color = if (focused) palette.primary else palette.onSurfaceVariant)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    if (numeric && state.text.isEmpty() && !focused) Text("0", color = palette.onSurfaceVariant)
-                    Box(Modifier.fillMaxWidth()) { input() }
+                    if (numeric && state.text.isEmpty() && !focused) Text("0", style = valueStyle, color = palette.onSurfaceVariant)
+                    Box(Modifier.fillMaxWidth(), propagateMinConstraints = true) { input() }
                 }
-                if (numeric) Text(stringResource(R.string.entry_won_unit), Modifier.padding(start = 4.dp))
+                if (numeric) Text(stringResource(R.string.entry_won_unit), Modifier.padding(start = 4.dp),
+                    style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
             }
         }
     )
@@ -228,7 +232,12 @@ internal fun EntryEditor(
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     BudgetIconButton(R.drawable.ic_budget_back, R.string.entry_back) { requestExit() }
-                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall,
+                        color = when (type) {
+                            TransactionType.SALES -> homeAmountColor(false)
+                            TransactionType.PURCHASE -> homeAmountColor(true)
+                            TransactionType.DAILY_SALES -> MaterialTheme.colorScheme.primary
+                        })
                     if (registering && openBatch != null) OutlinedButton(
                         onClick = { requestExit(batch = true) }, enabled = actionsEnabled,
                         contentPadding = CompactButtonPadding
@@ -340,7 +349,7 @@ internal fun EntryEditor(
                 Button(enabled = canSave, onClick = { submit(false) }, modifier = action,
                     contentPadding = padding) { Text(stringResource(R.string.entry_save)) }
                 if (registering) OutlinedButton(enabled = canSave, onClick = { submit(true) },
-                    modifier = action, contentPadding = padding) { Text(stringResource(R.string.entry_save_and_continue)) }
+                    modifier = action, contentPadding = padding) { Text(stringResource(R.string.entry_save_and_continue), textAlign = TextAlign.Center) }
                 TextButton(onClick = { requestExit() }, enabled = actionsEnabled, modifier = action,
                     contentPadding = padding) { Text(stringResource(R.string.entry_cancel)) }
                 if (!registering) TextButton(onClick = { deleting = true }, enabled = actionsEnabled,

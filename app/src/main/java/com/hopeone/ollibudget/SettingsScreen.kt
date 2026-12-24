@@ -31,8 +31,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import com.hopeone.ollibudget.data.*
-import kotlinx.coroutines.delay
-import kotlin.math.abs
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 
 private data class Option(val id: Long, val name: String)
 
@@ -61,20 +61,30 @@ internal fun SettingsScreen(
         1 -> methodRows.map { Option(it.id, it.name) }
         else -> vendorRows.map { Option(it.id, it.name) }
     }
-    // 완료 전에는 ID 순서만 임시로 바꾼다. 취소하거나 원본 목록이 바뀌면 폐기한다.
-    var pending by remember(section, type, original) { mutableStateOf<List<Option>?>(null) }
+    // 정렬 중에는 Room의 이전 순서가 다시 와도 이 화면의 작업 목록을 유지한다.
+    var pending by remember(section, type) { mutableStateOf<List<Option>?>(null) }
+    var saved by remember(section, type) { mutableStateOf(false) }
     val options = pending ?: original
     val ordering = pending != null
+    val sameItems = original.map { it.id }.toSet() == options.map { it.id }.toSet()
+    LaunchedEffect(saved, original) {
+        // 쓰기 성공과 새 순서 수신이 모두 확인된 뒤에만 Room 목록으로 전환한다.
+        if (saved && (!sameItems || original.map { it.id } == options.map { it.id })) {
+            pending = null
+            saved = false
+        }
+    }
     fun move(index: Int, delta: Int) {
-        if (delta == 0 || index !in options.indices || index + delta !in options.indices) return
-        val order = options.toMutableList()
+        val order = pending?.toMutableList() ?: return
+        if (saved || delta == 0 || index !in order.indices || index + delta !in order.indices) return
         order.add(index + delta, order.removeAt(index))
         pending = order
     }
     fun commitOrder() {
+        if (!sameItems || saved) return
         val positions = options.mapIndexed { position, option -> option.id to position }.toMap()
-        if (section == 0) model.saveCategories(categoryRows.map { it.copy(position = positions.getValue(it.id)) }) { pending = null }
-        if (section == 1) model.savePaymentMethods(methodRows.map { it.copy(position = positions.getValue(it.id)) }) { pending = null }
+        if (section == 0) model.saveCategories(categoryRows.map { it.copy(position = positions.getValue(it.id)) }) { saved = true }
+        if (section == 1) model.savePaymentMethods(methodRows.map { it.copy(position = positions.getValue(it.id)) }) { saved = true }
     }
     if (section == 3) {
         AppSettings(model) { selectedSection = it }
@@ -88,18 +98,19 @@ internal fun SettingsScreen(
         }
     }
     if (!ordering && section != 2 && fixedType == null) Choice("거래 유형", TransactionType.entries, type, { it.label }) { selectedType = it }
-    BackHandler(enabled = ordering) { if (!busy) pending = null }
+    BackHandler(enabled = ordering) { if (!busy && !saved) pending = null }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (ordering) {
-            Button(::commitOrder, enabled = !busy) { Text("완료") }
-            TextButton({ pending = null }, enabled = !busy) { Text("취소") }
+            Button(::commitOrder, enabled = !busy && !saved && sameItems) { Text("완료") }
+            TextButton({ pending = null }, enabled = !busy && !saved) { Text("취소") }
         } else {
             Button({ editId = 0L }, enabled = !busy) { Text("${labels[section]} 추가") }
             if (section != 2) TextButton({ pending = original }, enabled = !busy && original.size > 1) { Text("순서 변경") }
         }
     }
+    if (!sameItems) Text("목록이 변경되었습니다. 취소한 뒤 다시 정렬해 주세요.")
     key(section, type) {
-        ManagementRows(options, allowDrag = ordering, busy = busy, onMove = ::move,
+        ManagementRows(options, allowDrag = ordering, busy = busy || saved, onMove = ::move,
             edit = { editId = it }, delete = { deleteId = it })
     }
     editId?.let { id ->
@@ -169,6 +180,23 @@ internal fun ManagementDialog(
     }
 }
 
+// 오프셋은 현재 슬롯의 시작점 기준 픽셀이다. 이웃 행의 절반을 넘을 때만 이동한다.
+internal data class OrderDrag(val index: Int, val offset: Float = 0f) {
+    fun advance(distance: Float, heightAt: (Int) -> Int?): OrderDrag {
+        var next = index
+        var remaining = offset + distance
+        val direction = if (remaining > 0f) 1 else -1
+        while (true) {
+            val height = heightAt(next + direction) ?: break
+            if (height <= 0 || remaining * direction <= height / 2f) break
+            next += direction
+            // 행마다 글자 줄 수가 달라도 손가락과 잡은 지점 사이의 거리를 보존한다.
+            remaining -= direction * height
+        }
+        return OrderDrag(next, remaining)
+    }
+}
+
 @Composable
 private fun ManagementRows(
     options: List<Option>, allowDrag: Boolean, busy: Boolean,
@@ -176,28 +204,43 @@ private fun ManagementRows(
 ) {
     val listState = rememberLazyListState()
     var draggedId by remember { mutableStateOf<Long?>(null) }
-    var dragY by remember { mutableFloatStateOf(0f) }
-    // 손잡이 크기와 자동 스크롤이 시작되는 가장자리 폭이다.
+    var drag by remember { mutableStateOf(OrderDrag(0)) }
+    var fingerY by remember { mutableFloatStateOf(0f) }
+    var startY by remember { mutableFloatStateOf(0f) }
+    var grabY by remember { mutableFloatStateOf(0f) }
     val handleSize = 48.dp
     val edge = with(LocalDensity.current) { handleSize.toPx() }
-    val currentOptions by rememberUpdatedState(options)
     val move by rememberUpdatedState(onMove)
-    val target by remember {
-        derivedStateOf {
-            listState.layoutInfo.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2f - dragY) }
+
+    fun updateDrag() {
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val row = visible.firstOrNull { it.key == draggedId } ?: return
+        // 이전 이동이 아직 배치되지 않았다면 다음 프레임에 최신 손가락 위치로 재계산한다.
+        if (row.index != drag.index) return
+        val distance = fingerY - grabY - row.offset - drag.offset
+        val next = drag.advance(distance) { index -> visible.firstOrNull { it.index == index }?.size }
+        if (next.index != drag.index) {
+            // 첫 행의 키가 바뀔 때 LazyColumn이 해당 키를 따라 스크롤하지 않도록 한다.
+            listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+            move(drag.index, next.index - drag.index)
         }
+        drag = next
     }
-    LaunchedEffect(draggedId, edge) {
-        if (draggedId == null) return@LaunchedEffect
-        while (true) {
+    LaunchedEffect(draggedId, edge, allowDrag, busy) {
+        if (!allowDrag || busy) draggedId = null
+        while (draggedId != null) {
+            withFrameNanos { }
+            if (draggedId == null) break
             val bounds = listState.layoutInfo
             val step = when {
-                dragY < bounds.viewportStartOffset + edge -> -edge / 5
-                dragY > bounds.viewportEndOffset - edge -> edge / 5
+                // 첫 행이나 끝 행의 손잡이를 누른 채 멈춘 동안에는 스크롤하지 않는다.
+                fingerY < startY && fingerY < bounds.viewportStartOffset + edge -> -edge / 6
+                fingerY > startY && fingerY > bounds.viewportEndOffset - edge -> edge / 6
                 else -> 0f
             }
             if (step != 0f) listState.scrollBy(step)
-            delay(16)
+            // 실제 배치 좌표에는 소비된 스크롤만 반영되므로 끝에서도 보정량이 누적되지 않는다.
+            updateDrag()
         }
     }
     if (allowDrag && options.size > 1) {
@@ -211,62 +254,61 @@ private fun ManagementRows(
                         start.y >= it.offset && start.y < it.offset + it.size
                     }
                     if (item != null) {
-                        dragY = start.y
+                        drag = OrderDrag(item.index)
+                        startY = start.y
+                        fingerY = start.y
+                        grabY = start.y - item.offset
                         draggedId = item.key as? Long
                     }
                 }
             },
-            onDrag = { change, distance ->
+            onDrag = { change, _ ->
                 if (draggedId != null) {
                     change.consume()
-                    dragY += distance.y
+                    fingerY = change.position.y
+                    updateDrag()
                 }
             },
             onDragCancel = { draggedId = null },
-            onDragEnd = {
-                val id = draggedId
-                val to = target?.index
-                draggedId = null
-                if (id != null && to != null) {
-                    val from = currentOptions.indexOfFirst { it.id == id }
-                    if (from >= 0) move(from, to - from)
-                }
-            }
+            onDragEnd = { draggedId = null }
         )
     }
     LazyColumn(modifier = dragModifier, state = listState, userScrollEnabled = draggedId == null) {
         items(options, key = { it.id }) { option ->
             val index = options.indexOf(option)
             val dragging = draggedId != null
-            val highlighted = dragging && target?.key == option.id
-            Row(
-                Modifier.fillMaxWidth().background(
-                    if (highlighted) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent
-                ).padding(vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(option.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                if (allowDrag) {
-                    val moveUp = stringResource(R.string.management_move_up)
-                    val moveDown = stringResource(R.string.management_move_down)
-                    val dragLabel = stringResource(R.string.management_drag_label, option.name)
-                    val actions = buildList {
-                        if (!busy && index > 0) add(CustomAccessibilityAction(moveUp) { onMove(index, -1); true })
-                        if (!busy && index < options.lastIndex) add(CustomAccessibilityAction(moveDown) { onMove(index, 1); true })
+            val highlighted = draggedId == option.id
+            Column(Modifier.fillMaxWidth().zIndex(if (highlighted) 1f else 0f)
+                .graphicsLayer { translationY = if (highlighted) drag.offset else 0f }) {
+                Row(
+                    Modifier.fillMaxWidth().background(
+                        if (highlighted) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent
+                    ).padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(option.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    if (allowDrag) {
+                        val moveUp = stringResource(R.string.management_move_up)
+                        val moveDown = stringResource(R.string.management_move_down)
+                        val dragLabel = stringResource(R.string.management_drag_label, option.name)
+                        val actions = buildList {
+                            if (!busy && index > 0) add(CustomAccessibilityAction(moveUp) { onMove(index, -1); true })
+                            if (!busy && index < options.lastIndex) add(CustomAccessibilityAction(moveDown) { onMove(index, 1); true })
+                        }
+                        Box(
+                            Modifier.size(handleSize).semantics {
+                                contentDescription = dragLabel
+                                customActions = actions
+                            },
+                            contentAlignment = Alignment.Center
+                        ) { Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_budget_drag), null, tint = MaterialTheme.colorScheme.primary) }
+                    } else {
+                        TextButton(onClick = { edit(option.id) }, enabled = !busy && !dragging) { Text("수정") }
+                        TextButton(onClick = { delete(option.id) }, enabled = !busy && !dragging) { Text("삭제") }
                     }
-                    Box(
-                        Modifier.size(handleSize).semantics {
-                            contentDescription = dragLabel
-                            customActions = actions
-                        },
-                        contentAlignment = Alignment.Center
-                    ) { Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_budget_drag), null, tint = MaterialTheme.colorScheme.primary) }
-                } else {
-                    TextButton(onClick = { edit(option.id) }, enabled = !busy && !dragging) { Text("수정") }
-                    TextButton(onClick = { delete(option.id) }, enabled = !busy && !dragging) { Text("삭제") }
                 }
+                HorizontalDivider()
             }
-            HorizontalDivider()
         }
     }
 }

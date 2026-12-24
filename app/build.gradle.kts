@@ -26,8 +26,8 @@ android {
         applicationId = "com.hopeone.ollibudget"
         minSdk = 26
         targetSdk = 37
-        versionCode = 13
-        versionName = "2.2"
+        versionCode = 15
+        versionName = "2.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

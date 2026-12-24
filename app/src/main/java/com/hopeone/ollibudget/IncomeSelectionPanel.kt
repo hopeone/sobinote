@@ -36,11 +36,15 @@ internal fun EntrySelectionRow(
     Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = open)
         .heightIn(min = CompactFieldHeight).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.width(EntryLabelWidth), style = MaterialTheme.typography.bodyMedium,
-            color = if (active) palette.primary else palette.onSurfaceVariant)
-        Text(value, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.End)
-        if (picker) Icon(painterResource(R.drawable.ic_budget_expand), null,
-            Modifier.padding(start = 4.dp).size(18.dp), tint = palette.onSurfaceVariant)
+        // 화살표가 값의 오른쪽 기준선을 밀지 않도록 항목명과 묶는다.
+        Row(Modifier.width(EntryLabelWidth), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium,
+                color = if (active) palette.primary else palette.onSurfaceVariant)
+            if (picker) Icon(painterResource(R.drawable.ic_budget_expand), null,
+                Modifier.size(18.dp), tint = palette.onSurfaceVariant)
+        }
+        Text(value, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+            color = palette.onSurface, textAlign = TextAlign.End)
     }
     EntryDivider(active)
 }

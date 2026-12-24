@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -95,17 +96,22 @@ internal fun ReceiptAttachment(name: String?, enabled: Boolean, loading: (Boolea
         cameraFile = null
     }
     // 첨부 동작은 한 줄에 모으고 아이콘 크기와 터치 영역은 별도로 조절한다.
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.entry_receipt_label), Modifier.width(EntryLabelWidth),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val action = Modifier.weight(1f).heightIn(min = CompactFieldHeight)
-        val padding = PaddingValues(horizontal = 2.dp, vertical = 2.dp)
-        TextButton(modifier = action, enabled = enabled, contentPadding = padding,
+        val padding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)
+        val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        val colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface)
+        OutlinedButton(modifier = action, enabled = enabled, contentPadding = padding,
+            shape = MaterialTheme.shapes.medium, border = border, colors = colors,
             onClick = { gallery.launch("image/*") }) {
             Icon(painterResource(R.drawable.ic_budget_photo), null, Modifier.size(18.dp))
             Text(stringResource(R.string.entry_pick_photo), Modifier.padding(start = 4.dp))
         }
-        TextButton(modifier = action, enabled = enabled, contentPadding = padding, onClick = {
+        Spacer(Modifier.width(8.dp))
+        OutlinedButton(modifier = action, enabled = enabled, contentPadding = padding,
+            shape = MaterialTheme.shapes.medium, border = border, colors = colors, onClick = {
             val pending = newReceiptName()
             val file = receiptFile(context, pending)
             try {
