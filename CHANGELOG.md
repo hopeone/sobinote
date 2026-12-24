@@ -1,5 +1,12 @@
 # 변경 이력
 
+## 2026-12-24 · 소비노트 v2.7 (버전 코드 18) · 월별 탭과 카테고리 분석
+
+- MainActivity.kt, BudgetScreens.kt, strings.xml, ic_budget_month.xml에서 하단 메뉴를 홈·달력·월별·분석·설정으로 확장하고 선택한 월을 홈에 연결했다.
+- CalendarScreen.kt에서 연간 수입·지출·합계와 12월부터 1월까지의 기간과 금액을 표시한다. 매출은 합산하지 않는다.
+- CategoryAnalysis.kt, StatisticsScreen.kt에서 월별 수입·지출을 전환하고 도넛과 전체 순위에서 카테고리 비중을 확인할 수 있다. 순위 항목을 누르면 해당 거래가 열린다. 기존 상세 통계는 유지했다.
+- app/build.gradle.kts의 버전을 2.7(18)로 올리고 MonthlyTotalsTest.kt, HomeSummaryUiTest.kt와 CalendarPreview.kt를 갱신했다.
+
 ## 2026-12-24 · 소비노트 v2.6 (버전 코드 17) · 수입·지출 등록 기본값
 
 - app/build.gradle.kts에서 버전을 2.6(17)으로 올렸다.

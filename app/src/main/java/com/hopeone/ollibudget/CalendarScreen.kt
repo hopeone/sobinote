@@ -65,7 +65,7 @@ private fun TotalsRow(totals: CashTotals) {
 
 // 통계와 달력에서 같은 연도 선택기를 사용하고 달력에서만 월도 선택한다.
 @Composable
-private fun PeriodHeader(period: YearMonth, annual: Boolean, change: (YearMonth) -> Unit, more: () -> Unit) {
+internal fun PeriodHeader(period: YearMonth, annual: Boolean, change: (YearMonth) -> Unit, more: (() -> Unit)? = null) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val unit = if (annual) "해" else "달"
     fun step(delta: Long) = change(if (annual) period.plusYears(delta) else period.plusMonths(delta))
@@ -73,11 +73,12 @@ private fun PeriodHeader(period: YearMonth, annual: Boolean, change: (YearMonth)
         IconButton({ step(-1) }) { Icon(painterResource(R.drawable.ic_budget_back), "이전 $unit") }
         TextButton({ picking = true }, Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
             Text(if (annual) "${period.year}년" else "${period.year}년 ${period.monthValue}월",
-                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
         }
         IconButton({ step(1) }) { Icon(painterResource(R.drawable.ic_budget_back), "다음 $unit", Modifier.rotate(180f)) }
-        if (!annual) TextButton({ change(YearMonth.now()) }, contentPadding = PaddingValues(0.dp)) { Text("오늘") }
-        TextButton(more, contentPadding = PaddingValues(horizontal = 6.dp)) {
+        if (!annual && more != null) TextButton({ change(YearMonth.now()) }, contentPadding = PaddingValues(0.dp)) { Text("오늘") }
+        if (more != null) TextButton(more, contentPadding = PaddingValues(horizontal = 6.dp)) {
             Text(if (annual) "상세 통계" else "거래내역")
         }
     }
@@ -105,30 +106,80 @@ private fun PeriodHeader(period: YearMonth, annual: Boolean, change: (YearMonth)
     }
 }
 
+// 거래일 기준으로 한 해를 먼저 나누고, 기존 월 집계의 정수 계산을 그대로 사용한다.
+internal fun annualMonths(entries: List<BudgetEntry>, year: Int): Map<YearMonth, MonthTotals> {
+    val january = YearMonth.of(year, 1)
+    val grouped = cashEntries(entries, january.atDay(1), january.plusMonths(11).atEndOfMonth())
+        .groupBy { YearMonth.from(LocalDate.ofEpochDay(it.day)) }
+    return (12 downTo 1).associate { number ->
+        val month = YearMonth.of(year, number)
+        month to monthTotals(grouped[month].orEmpty(), month)
+    }
+}
+
+internal fun annualTotal(months: Collection<MonthTotals>) =
+    MonthTotals(months.sumOf { it.income }, months.sumOf { it.expense })
+
+@Composable
+internal fun ReportCard(content: @Composable ColumnScope.() -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.padding(14.dp), content = content)
+    }
+}
+
 @Composable
 internal fun AnnualScreen(entries: List<BudgetEntry>, more: () -> Unit, open: (YearMonth) -> Unit) {
     var year by rememberSaveable { mutableIntStateOf(YearMonth.now().year) }
-    val january = YearMonth.of(year, 1)
-    val rows = remember(entries, year) {
-        cashEntries(entries, january.atDay(1), january.plusMonths(11).atEndOfMonth())
-    }
-    val months = remember(rows) { rows.groupBy { LocalDate.ofEpochDay(it.day).monthValue }.mapValues { cashTotals(it.value) } }
-    PeriodHeader(january, true, { year = it.year }, more)
-    TotalsRow(remember(rows) { cashTotals(rows) })
-    LazyColumn(Modifier.fillMaxSize()) {
-        items(12) { index ->
-            val month = 12 - index
-            val totals = months[month] ?: CashTotals(0, 0)
-            Row(Modifier.fillMaxWidth().clickable { open(YearMonth.of(year, month)) }
-                .padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${month}월", Modifier.weight(0.5f), fontWeight = FontWeight.Bold)
-                Box(Modifier.weight(1f).padding(end = 10.dp)) { Amount(totals.income, cashColor(false)) }
-                Column(Modifier.weight(1f)) {
-                    Amount(totals.expense, cashColor(true))
-                    Amount(totals.balance, size = 12)
+    val months = remember(entries, year) { annualMonths(entries, year) }
+    val total = annualTotal(months.values)
+    val palette = MaterialTheme.colorScheme
+    val digits = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+    val small = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+    val income = cashColor(false)
+    val expense = cashColor(true)
+    PeriodHeader(YearMonth.of(year, 1), true, { year = it.year }, more)
+    key(year) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
+            item {
+                ReportCard {
+                    listOf("수입" to total.income, "지출" to total.expense, "합계" to total.balance)
+                        .forEachIndexed { index, (label, value) ->
+                            if (index == 2) HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                Text(label, color = palette.onSurfaceVariant)
+                                Text("${money(value)}원", Modifier.weight(1f), textAlign = TextAlign.End,
+                                    style = digits.copy(fontSize = 17.sp), fontWeight = FontWeight.Bold,
+                                    color = when (index) { 0 -> income; 1 -> expense; else -> palette.onSurface })
+                            }
+                        }
                 }
             }
-            HorizontalDivider()
+            months.forEach { (month, totals) ->
+                item(key = month.monthValue) {
+                    val mm = month.monthValue.toString().padStart(2, '0')
+                    Row(Modifier.fillMaxWidth().clickable { open(month) }.padding(vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(0.34f)) {
+                            Text("${month.monthValue}월", style = digits, fontWeight = FontWeight.Bold)
+                            Text("$mm.01 ~ $mm.${month.lengthOfMonth()}", style = small, color = palette.onSurfaceVariant)
+                        }
+                        Column(Modifier.weight(0.66f), horizontalAlignment = Alignment.End) {
+                            // 큰 글꼴이나 긴 금액은 숫자를 자르지 않고 다음 줄로 넘긴다.
+                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                                Text("${money(totals.income)}원", Modifier.semantics { contentDescription = "수입" },
+                                    style = digits, color = income, textAlign = TextAlign.End)
+                                Text("${money(totals.expense)}원", Modifier.semantics { contentDescription = "지출" },
+                                    style = digits, color = expense, textAlign = TextAlign.End)
+                            }
+                            Text("합계 ${money(totals.balance)}원", style = small, textAlign = TextAlign.End,
+                                color = if (totals.balance.signum() < 0) expense else palette.onSurfaceVariant)
+                        }
+                    }
+                    HorizontalDivider(thickness = 0.5.dp)
+                }
+            }
         }
     }
 }

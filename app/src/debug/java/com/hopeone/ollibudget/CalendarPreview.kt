@@ -35,3 +35,19 @@ private fun AnnualPreview() {
         }
     }
 }
+
+@Preview(widthDp = 360, heightDp = 720)
+@Composable
+private fun CategoryPreview() {
+    val month = YearMonth.of(2026, 12)
+    val type = TransactionType.PURCHASE
+    val names = listOf("식자재", "육류", "공과금", "양념", "야채", "소모품", "계란")
+    val categories = names.mapIndexed { i, name ->
+        com.hopeone.ollibudget.data.Category(i + 1L, type.code, name)
+    }
+    val rows = categories.map { BudgetEntry(it.id, type.code, month.atDay(2).toEpochDay(),
+        it.name, 420000L / it.id, categoryId = it.id) }
+    OlliBudgetTheme {
+        Surface { Column { CategoryAnalysis(rows, categories, emptyList(), month) {} } }
+    }
+}

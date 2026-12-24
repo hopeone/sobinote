@@ -61,6 +61,7 @@
     <string-array name="budget_tabs">
         <item>@string/home_title</item>
         <item>달력</item>
+        <item>월별</item>
         <item>분석</item>
         <item>@string/home_settings</item>
     </string-array>

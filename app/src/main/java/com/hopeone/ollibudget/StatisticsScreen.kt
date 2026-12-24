@@ -1,9 +1,6 @@
 package com.hopeone.ollibudget
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,13 +22,18 @@ internal fun dailySales(entries: List<BudgetEntry>, month: YearMonth): List<Stat
 
 @Composable
 internal fun StatisticsScreen(
-    entries: List<BudgetEntry>, categories: List<Category>, methods: List<PaymentMethod>, vendors: List<Vendor>, annual: () -> Unit
+    entries: List<BudgetEntry>, categories: List<Category>, methods: List<PaymentMethod>, vendors: List<Vendor>, detailed: Boolean, details: (Boolean) -> Unit
 ) {
     var monthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var view by rememberSaveable { mutableIntStateOf(0) }
     var methodType by rememberSaveable { mutableStateOf(TransactionType.PURCHASE) }
     val month = YearMonth.parse(monthText)
-    val labels = listOf("월별 추이", "카테고리별 지출", "거래처별 지출", "거래수단별", "매출")
+    PeriodHeader(month, false, { monthText = it.toString() })
+    if (!detailed) {
+        CategoryAnalysis(entries, categories, methods, month) { details(true) }
+        return
+    }
+    val labels = listOf("월별 추이", "거래처별 지출", "거래수단별", "매출")
     val totals = remember(entries, month) { monthTotals(entries, month) }
     val monthly = remember(entries, month) { entries.filter { YearMonth.from(LocalDate.ofEpochDay(it.day)) == month } }
     val sections = remember(entries, categories, methods, vendors, month, view, methodType) {
@@ -47,13 +49,10 @@ internal fun StatisticsScreen(
                     "월별 합계" to trend.map { (label, totals) -> StatBar(label, totals.balance) }
                 )
             }
-            1 -> listOf(labels[view] to groupAmounts(expenses, BudgetEntry::categoryId) { id ->
-                categories.firstOrNull { it.id == id }?.let { it.name + if (it.active) "" else " (삭제됨)" } ?: "미분류"
-            })
-            2 -> listOf(labels[view] to groupAmounts(expenses, BudgetEntry::vendorId) { id ->
+            1 -> listOf(labels[view] to groupAmounts(expenses, BudgetEntry::vendorId) { id ->
                 vendors.firstOrNull { it.id == id }?.let { it.name + if (it.active) "" else " (삭제됨)" } ?: "미선택"
             })
-            3 -> listOf("${methodType.label} 거래수단별" to groupAmounts(monthly.filter { it.type == methodType.code }, BudgetEntry::paymentMethodId) { id ->
+            2 -> listOf("${methodType.label} 거래수단별" to groupAmounts(monthly.filter { it.type == methodType.code }, BudgetEntry::paymentMethodId) { id ->
                 methods.firstOrNull { it.id == id }?.let { it.name + if (it.active) "" else " (삭제됨)" } ?: "미선택"
             })
             else -> {
@@ -62,12 +61,10 @@ internal fun StatisticsScreen(
             }
         }
     }
-    MonthStepper(month) { monthText = it.toString() }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Box(Modifier.weight(1f)) { Choice("분석", labels.indices.toList(), view, { labels[it] }) { view = it } }
-        TextButton(annual) { Text("연간 통계") }
     }
-    if (view == 3) Choice("거래 유형", TransactionType.entries, methodType, { it.label }) { methodType = it }
+    if (view == 2) Choice("거래 유형", TransactionType.entries, methodType, { it.label }) { methodType = it }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
             SummaryAmounts(totals)
@@ -85,32 +82,18 @@ internal fun StatisticsScreen(
         sections.forEachIndexed { index, (title, bars) ->
             item(key = "heading-$index") { Text(title, style = MaterialTheme.typography.titleMedium) }
             if (bars.isEmpty()) item(key = "empty-$index") { Text("표시할 거래가 없습니다.") }
-            if (view == 1 && totals.expense.signum() > 0) item {
-                Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    Canvas(Modifier.size(166.dp).padding(16.dp)) {
-                        var angle = -90f
-                        bars.forEachIndexed { i, bar ->
-                            val sweep = (360 * expenseShare(bar.value, totals.expense)).toFloat()
-                            drawArc(sliceColor(i), angle, sweep, false, style = Stroke(24.dp.toPx()))
-                            angle += sweep
-                        }
-                    }
-                    Text("지출 비중")
-                }
-            }
             val maximum = bars.maxOfOrNull { it.value.abs().toDouble() }?.coerceAtLeast(1.0) ?: 1.0
             items(bars.size) { i ->
                 val row = bars[i]
-                val percent = if (view == 1) " · %.1f%%".format(java.util.Locale.KOREA, 100 * expenseShare(row.value, totals.expense)) else ""
                 Column(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(row.label + percent, Modifier.weight(1f))
+                        Text(row.label, Modifier.weight(1f))
                         Text("${money(row.value)}원", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                     }
                     LinearProgressIndicator(
                         progress = { (row.value.abs().toDouble() / maximum).toFloat() },
                         modifier = Modifier.fillMaxWidth(),
-                        color = if (view == 1) sliceColor(i) else if (row.value.signum() < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                        color = if (row.value.signum() < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -126,4 +109,3 @@ private fun groupAmounts(entries: List<BudgetEntry>, group: (BudgetEntry) -> Lon
 internal fun expenseShare(value: BigInteger, total: BigInteger): Double =
     if (total.signum() <= 0) 0.0 else value.toDouble() / total.toDouble()
 
-private fun sliceColor(index: Int) = Color.hsv((42f + index * 137.5f) % 360f, 0.62f, 0.79f)

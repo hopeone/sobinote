@@ -86,9 +86,10 @@ internal fun Home(
     edit: (Long) -> Unit,
     selected: HomeSummary = HomeSummary.BALANCE,
     choose: ((HomeSummary) -> Unit)? = null,
+    monthState: MutableState<String> = rememberSaveable { mutableStateOf(YearMonth.now().toString()) },
     onToday: (LocalDate) -> Unit = {}
 ) {
-    var selectedMonth by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    var selectedMonth by monthState
     var query by rememberSaveable { mutableStateOf("") }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var monthPicker by rememberSaveable { mutableStateOf(false) }

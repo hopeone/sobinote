@@ -32,7 +32,7 @@ import androidx.compose.ui.semantics.Role
 import com.hopeone.ollibudget.ui.theme.BudgetStyle
 
 private val tabIcons = listOf(
-    R.drawable.ic_budget_home, R.drawable.ic_budget_calendar,
+    R.drawable.ic_budget_home, R.drawable.ic_budget_calendar, R.drawable.ic_budget_month,
     R.drawable.ic_budget_chart, R.drawable.ic_budget_settings
 )
 
@@ -44,7 +44,7 @@ internal fun BudgetNavigation(tab: Int, select: (Int) -> Unit) {
         modifier = Modifier.navigationBarsPadding().padding(horizontal = BudgetStyle.margin, vertical = 8.dp),
         shape = CircleShape, color = colors.surface, shadowElevation = 3.dp
     ) {
-        Row(Modifier.fillMaxWidth().selectableGroup().padding(6.dp)) {
+        Row(Modifier.fillMaxWidth().selectableGroup().padding(4.dp)) {
             stringArrayResource(R.array.budget_tabs).forEachIndexed { index, title ->
                 val active = index == tab
                 Surface(
@@ -60,8 +60,8 @@ internal fun BudgetNavigation(tab: Int, select: (Int) -> Unit) {
                     ) {
                         Icon(painterResource(tabIcons[index]), null, Modifier
                             .background(if (active) colors.primaryContainer else colors.surface, CircleShape)
-                            .padding(horizontal = 14.dp, vertical = 4.dp).size(22.dp))
-                        Text(title, style = MaterialTheme.typography.labelMedium,
+                            .padding(horizontal = 10.dp, vertical = 4.dp).size(20.dp))
+                        Text(title, maxLines = 1, style = MaterialTheme.typography.labelMedium,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
@@ -92,6 +92,7 @@ private fun BudgetApp(model: BudgetViewModel) {
     // 통계에서 월을 열어도 탭별 저장 상태와 통계 목록 위치를 유지한다.
     var monthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var summary by rememberSaveable { mutableStateOf(HomeSummary.INCOME) }
+    val homeMonth = rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var fromYear by rememberSaveable { mutableStateOf(false) }
     var legacy by rememberSaveable { mutableStateOf(false) }
     var initialDay by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -114,11 +115,11 @@ private fun BudgetApp(model: BudgetViewModel) {
         editingId = it
     }
     val currentId = editingId
-    BackHandler(enabled = currentId != null || tab != 0) {
+    BackHandler(enabled = currentId != null || tab != 0 || fromYear) {
         when {
             currentId != null -> cancel()
             legacy -> legacy = false
-            fromYear -> { tab = 2; legacy = true; fromYear = false }
+            fromYear -> { tab = 2; fromYear = false }
             else -> tab = 0
         }
     }
@@ -195,9 +196,9 @@ private fun BudgetApp(model: BudgetViewModel) {
                 }
             } else stateHolder.SaveableStateProvider(tab) {
                 if (legacy) TextButton(onClick = { legacy = false }) { Text(if (tab == 1) "달력으로" else "분석으로") }
-                if (tab == 3) Text(stringArrayResource(R.array.budget_tabs)[tab], Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.headlineSmall)
+                if (tab == 4) Text(stringArrayResource(R.array.budget_tabs)[tab], Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.headlineSmall)
                 when (tab) {
-                    0 -> Home(entries, categories, methods, edit, summary, { summary = it }, onToday = {
+                    0 -> Home(entries, categories, methods, edit, summary, { summary = it }, monthState = homeMonth, onToday = {
                         monthText = YearMonth.from(it).toString()
                         requestedDay = it.toEpochDay()
                         todayRequest++
@@ -211,13 +212,13 @@ private fun BudgetApp(model: BudgetViewModel) {
                         newType = type
                         edit(0L)
                     }
-                    2 -> if (!legacy) StatisticsScreen(entries, categories, methods, vendors) { legacy = true }
-                    else AnnualScreen(entries, { legacy = false }) {
-                        monthText = it.toString()
+                    2 -> AnnualScreen(entries, { tab = 3; legacy = true }) {
+                        homeMonth.value = it.toString()
                         fromYear = true
-                        tab = 1
+                        tab = 0
                     }
-                    3 -> SettingsScreen(model, categories, methods, vendors, busy)
+                    3 -> StatisticsScreen(entries, categories, methods, vendors, legacy) { legacy = it }
+                    4 -> SettingsScreen(model, categories, methods, vendors, busy)
                 }
             }
         }
