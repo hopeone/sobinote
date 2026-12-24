@@ -29,12 +29,7 @@ import java.time.YearMonth
 
 // 밝은 바탕과 어두운 바탕에서 각각 읽기 쉬운 입출금 색상을 사용한다.
 @Composable
-private fun cashColor(expense: Boolean): Color {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    return if (expense) {
-        if (dark) Color(0xFFFF8B78) else Color(0xFFD44332)
-    } else if (dark) Color(0xFF80BAFF) else Color(0xFF166AC5)
-}
+private fun cashColor(expense: Boolean): Color = homeAmountColor(expense)
 
 // 가용 폭에 맞춰 크기를 줄이고 긴 금액은 줄바꿈한다. 달력 안에서만 원 단위를 생략한다.
 @Composable

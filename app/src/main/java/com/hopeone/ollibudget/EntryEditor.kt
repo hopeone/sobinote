@@ -239,8 +239,8 @@ internal fun EntryEditor(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TransactionType.entries.forEach { option ->
                             val accent = when (option) {
-                                TransactionType.SALES -> IncomeBlue
-                                TransactionType.PURCHASE -> ExpenseRed
+                                TransactionType.SALES -> homeAmountColor(false)
+                                TransactionType.PURCHASE -> homeAmountColor(true)
                                 TransactionType.DAILY_SALES -> MaterialTheme.colorScheme.primary
                             }
                             val selected = option == type

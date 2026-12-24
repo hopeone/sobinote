@@ -1,5 +1,11 @@
 # 변경 이력
 
+## 2026-12-24 · 소비노트 v2.1 (버전 코드 12) · 아이보리 테마와 거래 카드
+
+- Theme.kt에서 Color.kt의 AppColors를 연결하고 CalendarScreen.kt, EntryEditor.kt에서 홈의 입출금 색상을 재사용했다. SettingsScreen.kt의 밝은 테마 이름을 아이보리·골드로 변경했다.
+- BudgetScreens.kt에서 월간 요약과 매출 배지를 분리하고 선택선을 추가했다. 날짜별 카드는 일 수입·지출·합계의 화면 읽기 라벨을 유지하고 금액만 우측에 표시한다. 폭이 부족하면 월간 항목을 한 행씩 표시한다.
+- MainActivity.kt에서 선택 메뉴 아이콘 배경과 홈 추가 버튼을 변경했다. HomeSummaryUiTest.kt의 배지 배치와 음수 합계 검사를 갱신했다.
+
 ## 2026-12-24 · 소비노트 v2.0 (버전 코드 11) · 입력과 월별 조회 개편
 
 - EntryEditor.kt, EntryForms.kt에서 계속하기 성공 시 유형·날짜·거래수단만 남기고 카테고리부터 다시 입력하도록 변경했다.

@@ -21,15 +21,17 @@ internal object BudgetStyle {
     val entryMax = 16.sp
 }
 
-// 기본 테마와 홈 카드 강조 테두리에 사용하는 골드 색상이다.
+// 차콜 테마에서 사용하는 골드 색상이다.
 internal val BudgetGold = Color(0xFFE8BF68)
 
-// 등록 양식의 중립 회색은 현재 테마의 표면 밝기에 맞춰 적용한다.
+// 등록 양식의 배경색은 현재 테마의 표면 밝기에 맞춰 적용한다.
 internal val ColorScheme.registrationFieldBackground: Color
-    get() = if (surface.luminance() < 0.5f) Color(0xFF333333) else Color(0xFFF5F6FB)
+    get() = if (surface.luminance() < 0.5f) Color(0xFF333333) else AppColors.Background
 
 private val Charcoal = darkColorScheme(
     primary = BudgetGold,
+    surfaceVariant = Color(0xFF302B24),
+    outlineVariant = Color(0xFF443E35),
     primaryContainer = Color(0xFF302B24),
     onPrimaryContainer = BudgetGold,
     onPrimary = Color(0xFF281B05),
@@ -40,27 +42,29 @@ private val Charcoal = darkColorScheme(
     onSurface = Color(0xFFF5F1E8)
 )
 
+// Color.kt의 공통 색상이 홈, 달력, 분석, 설정과 입력 양식에 함께 적용된다.
 private val Light = lightColorScheme(
-    primary = Color(0xFF755319),
+    primary = AppColors.PrimaryBrown,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFEDE5D8),
-    onPrimaryContainer = Color(0xFF52390E),
-    secondary = Color(0xFF5145B8),
-    secondaryContainer = Color(0xFFE5E7FF),
-    onSecondaryContainer = Color(0xFF322B91),
-    background = Color(0xFFF6F7FB),
-    onBackground = Color(0xFF182439),
-    surface = Color.White,
-    onSurface = Color(0xFF182439),
-    surfaceVariant = Color(0xFFEEF0FA),
-    onSurfaceVariant = Color(0xFF526078),
-    surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color.White,
-    surfaceContainer = Color(0xFFF0F2FF),
-    surfaceContainerHigh = Color(0xFFECEFFF),
-    surfaceContainerHighest = Color(0xFFE5E8FA),
-    outline = Color(0xFF777E99),
-    outlineVariant = Color(0xFFDCE0EF)
+    primaryContainer = AppColors.ActivePill,
+    onPrimaryContainer = AppColors.PrimaryBrown,
+    secondary = AppColors.PrimaryBrown,
+    secondaryContainer = AppColors.ActivePill,
+    onSecondaryContainer = AppColors.PrimaryBrown,
+    background = AppColors.Background,
+    onBackground = AppColors.TextPrimary,
+    surface = AppColors.Surface,
+    onSurface = AppColors.TextPrimary,
+    surfaceVariant = AppColors.SandHeader,
+    onSurfaceVariant = AppColors.TextSecondary,
+    surfaceContainerLowest = AppColors.Surface,
+    surfaceContainerLow = AppColors.Surface,
+    surfaceContainer = AppColors.Background,
+    surfaceContainerHigh = AppColors.SandHeader,
+    surfaceContainerHighest = AppColors.ActivePill,
+    outline = AppColors.TextSecondary,
+    outlineVariant = AppColors.Border,
+    error = AppColors.Expense
 )
 
 @Composable

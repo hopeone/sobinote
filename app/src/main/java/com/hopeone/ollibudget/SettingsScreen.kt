@@ -289,7 +289,7 @@ private fun AppSettings(model: BudgetViewModel, manage: (Int) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_budget_settings), null, Modifier.size(22.dp))
             Spacer(Modifier.width(12.dp))
-            Choice("테마", listOf(true, false), dark, { if (it) "차콜·골드" else "화이트·골드" }, change = model::setDarkTheme)
+            Choice("테마", listOf(true, false), dark, { if (it) "차콜·골드" else "아이보리·골드" }, change = model::setDarkTheme)
         }
         SettingsItem("알림 설정", R.drawable.ic_budget_bell) {
             context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))

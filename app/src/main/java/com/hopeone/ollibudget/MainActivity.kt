@@ -25,6 +25,8 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import com.hopeone.ollibudget.ui.theme.AppColors
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
 import com.hopeone.ollibudget.ui.theme.BudgetStyle
@@ -40,15 +42,14 @@ internal fun BudgetNavigation(tab: Int, select: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.navigationBarsPadding().padding(horizontal = BudgetStyle.margin, vertical = 8.dp),
-        shape = CircleShape, color = colors.surface, shadowElevation = 6.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.24f))
+        shape = CircleShape, color = colors.surface, shadowElevation = 3.dp
     ) {
         Row(Modifier.fillMaxWidth().selectableGroup().padding(6.dp)) {
             stringArrayResource(R.array.budget_tabs).forEachIndexed { index, title ->
                 val active = index == tab
                 Surface(
                     modifier = Modifier.weight(1f), shape = CircleShape,
-                    color = if (active) colors.primary.copy(alpha = 0.16f) else colors.surface,
+                    color = colors.surface,
                     contentColor = if (active) colors.primary else colors.onSurfaceVariant
                 ) {
                     Column(
@@ -57,7 +58,9 @@ internal fun BudgetNavigation(tab: Int, select: (Int) -> Unit) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Icon(painterResource(tabIcons[index]), null, Modifier.size(24.dp))
+                        Icon(painterResource(tabIcons[index]), null, Modifier
+                            .background(if (active) colors.primaryContainer else colors.surface, CircleShape)
+                            .padding(horizontal = 14.dp, vertical = 4.dp).size(22.dp))
                         Text(title, style = MaterialTheme.typography.labelMedium,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
@@ -137,10 +140,11 @@ private fun BudgetApp(model: BudgetViewModel) {
                         edit(0L)
                     }
                 }
-                // 홈만 48dp 원형 버튼으로 줄이고 거래내역의 기존 버튼은 유지한다.
+                // 홈만 둥근 사각형 버튼을 사용하고 거래내역의 기존 버튼은 유지한다.
                 if (tab == 0) FloatingActionButton(
-                    onClick = addEntry, modifier = Modifier.testTag("add-entry").size(48.dp),
-                    shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary
+                    onClick = addEntry, modifier = Modifier.testTag("add-entry").size(52.dp),
+                    shape = BudgetStyle.card, containerColor = AppColors.PrimaryBrown,
+                    contentColor = AppColors.Surface
                 ) {
                     Icon(painterResource(R.drawable.ic_budget_add), stringResource(R.string.budget_add))
                 } else ExtendedFloatingActionButton(
