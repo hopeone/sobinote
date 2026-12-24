@@ -86,8 +86,8 @@ class ThirdRevisionUiTest {
             }
         }
         compose.onNodeWithText("카테고리").performClick()
-        compose.onNodeWithText("지출 분류").performClick()
-        compose.onNodeWithText("지출 수단").performClick()
+        compose.onNode(hasText("지출 분류") and isSelected()).performClick()
+        compose.onNode(hasText("지출 수단") and isSelected()).performClick()
         val description = compose.onNode(hasSetTextAction() and hasText("거래 내용"))
         val amount = compose.onNode(hasSetTextAction() and hasText("금액"))
         description.assertIsFocused().assert(hasImeAction(androidx.compose.ui.text.input.ImeAction.Next))
@@ -120,7 +120,7 @@ class ThirdRevisionUiTest {
         compose.onNodeWithText("패널 테스트 수단").assertExists()
         compose.onNodeWithText("카테고리").performClick()
         compose.onNodeWithText("지출 전용 분류").assertDoesNotExist()
-        compose.onNodeWithText("패널 테스트 분류").performClick()
+        compose.onNode(hasText("패널 테스트 분류") and isSelected()).performClick()
         compose.onNode(hasText("패널 테스트 수단") and isSelected()).performClick()
         compose.onNodeWithText("패널 테스트 수단").assertExists()
         val amount = compose.onNode(hasSetTextAction() and hasText("금액"))

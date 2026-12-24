@@ -1,5 +1,6 @@
 package com.hopeone.ollibudget
 
+import com.hopeone.ollibudget.data.Category
 import com.hopeone.ollibudget.data.LastPaymentMethod
 import com.hopeone.ollibudget.data.PaymentMethod
 import com.hopeone.ollibudget.data.TransactionType
@@ -9,6 +10,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SecondRevisionTest {
+    @Test fun newEntriesPreferNamedActiveRowsWithinTheirType() {
+        val income = TransactionType.SALES
+        val expense = TransactionType.PURCHASE
+        val categories = listOf(
+            Category(1, income.code, "기타"), Category(2, expense.code, "식자재"),
+            Category(3, income.code, " 카드사\t정 산 "), Category(4, expense.code, "양념")
+        )
+        val methods = listOf(
+            PaymentMethod(5, income.code, "카드"), PaymentMethod(6, expense.code, "현금"),
+            PaymentMethod(7, income.code, "현금"), PaymentMethod(8, expense.code, "카드")
+        )
+        assertEquals(EntryDefaults(3L, 7L), entryDefaults(income, categories, methods))
+        assertEquals(EntryDefaults(4L, 8L), entryDefaults(expense, categories, methods))
+        assertNull(entryDefaults(TransactionType.DAILY_SALES, categories, methods))
+    }
+
+    @Test fun missingDefaultsUseFirstActiveRowInDisplayOrderOrNull() {
+        val type = TransactionType.PURCHASE
+        val categories = listOf(Category(1, type.code, "양념", active = false),
+            Category(9, type.code, "기타"), Category(3, type.code, "육류"))
+        val methods = listOf(PaymentMethod(4, type.code, "카드", active = false),
+            PaymentMethod(6, type.code, "현금"))
+        assertEquals(EntryDefaults(9L, 6L), entryDefaults(type, categories, methods))
+        assertEquals(EntryDefaults(null, null), entryDefaults(type, categories.take(1), emptyList()))
+        assertEquals(EntryDefaults(null, null), entryDefaults(TransactionType.SALES, categories, methods))
+    }
+
     @Test
     fun summaryFiltersAndRegistrationTypesUseTheSameMapping() {
         val income = TransactionType.SALES

@@ -1,5 +1,11 @@
 # 변경 이력
 
+## 2026-12-24 · 소비노트 v2.6 (버전 코드 17) · 수입·지출 등록 기본값
+
+- app/build.gradle.kts에서 버전을 2.6(17)으로 올렸다.
+- EntryForms.kt와 EntryEditor.kt에 개별 등록과 저장 후 계속의 기본값을 적용했다. 수입은 카드사 정산·현금, 지출은 양념·카드다. 공백을 무시하며 해당 항목이 없으면 첫 활성 항목을 사용한다.
+- SecondRevisionTest.kt에 기본값과 예외 검사를 추가하고 ThirdRevisionUiTest.kt에서 선택 패널의 선택된 항목을 구분했다.
+
 ## 2026-12-24 · 소비노트 v2.4 (버전 코드 15) · 기본 글꼴 변경
 
 - Type.kt에서 내장 Pretendard Regular·Medium·Bold를 Material 3 기본 스타일 15종에 적용했다. 기존 글자 크기, 줄 높이, 굵기 지정과 시스템 글자 크기 배율을 유지했다.

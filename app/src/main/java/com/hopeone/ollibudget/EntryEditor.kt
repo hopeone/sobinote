@@ -148,9 +148,15 @@ internal fun EntryEditor(
     val description = rememberTextFieldState(entry?.description.orEmpty())
     val amount = rememberTextFieldState(entry?.amount?.toString().orEmpty())
     val memo = rememberTextFieldState(entry?.memo.orEmpty())
+    val preset = remember(entry, type, categories, methods) {
+        if (registering) entryDefaults(type, categories, methods) else null
+    }
+    // 목록이 늦게 도착해도 기본값을 표시하되 직접 선택한 ‘미선택’은 덮어쓰지 않는다.
+    var categoryChosen by rememberSaveable { mutableStateOf(false) }
+    var paymentChosen by rememberSaveable { mutableStateOf(false) }
     var categoryId by rememberSaveable { mutableStateOf(entry?.categoryId) }
     // 기존 거래의 빈 거래수단도 그대로 보존한다.
-    var paymentId by rememberSaveable { mutableStateOf(if (registering) defaults?.get(type) else entry?.paymentMethodId) }
+    var paymentId by rememberSaveable { mutableStateOf(if (registering && preset == null) defaults?.get(type) else entry?.paymentMethodId) }
     var vendorId by rememberSaveable { mutableStateOf(entry?.vendorId) }
     val categoryRows = categories.filter { it.type == type.code && (it.active || it.id == entry?.categoryId) }
     val methodRows = methods.filter { it.type == type.code && (it.active || it.id == entry?.paymentMethodId) }
@@ -161,7 +167,8 @@ internal fun EntryEditor(
     var management by rememberSaveable { mutableStateOf<Int?>(null) }
     val descriptionFocus = remember { FocusRequester() }
     fun draft() = arrayListOf(day.toString(), categoryId?.toString(), paymentId?.toString(), vendorId?.toString(),
-        description.text.toString(), amount.text.toString(), memo.text.toString(), attachment)
+        description.text.toString(), amount.text.toString(), memo.text.toString(), attachment,
+        categoryChosen.toString(), paymentChosen.toString())
     var baseline by rememberSaveable { mutableStateOf(draft()) }
     var pendingExit by rememberSaveable { mutableStateOf<Int?>(null) }
 
@@ -180,6 +187,9 @@ internal fun EntryEditor(
             memo.edit { replace(0, length, "") }
             attachment = null
             categoryId = null
+            categoryChosen = false
+            if (preset != null) paymentId = null
+            paymentChosen = false
             vendorId = null
             focusAfterPayment = false
             focusManager.clearFocus()
@@ -203,8 +213,12 @@ internal fun EntryEditor(
         }
     }
     val value = amount.text.toString().toLongOrNull()
-    val activeCategoryId = categoryId?.takeIf { id -> categoryRows.any { it.id == id } }
-    val activePaymentId = paymentId?.takeIf { id -> methodRows.any { it.id == id } }
+    val activeCategoryId = if (preset != null && (!categoryChosen ||
+        categoryId != null && categoryRows.none { it.id == categoryId })) preset.categoryId
+    else categoryId?.takeIf { id -> categoryRows.any { it.id == id } }
+    val activePaymentId = if (preset != null && (!paymentChosen ||
+        paymentId != null && methodRows.none { it.id == paymentId })) preset.paymentId
+    else paymentId?.takeIf { id -> methodRows.any { it.id == id } }
     val canSave = defaults != null && !busy && outcome == null && !importing && (!form.requiresDescription || description.text.isNotBlank()) && value != null && value > 0
     fun submit(keepOpen: Boolean) {
         save(BudgetEntry(
@@ -370,12 +384,14 @@ internal fun EntryEditor(
                     pickerField = null
                     when (field) {
                         EntryPickerField.CATEGORY -> {
+                            categoryChosen = preset != null
                             categoryId = id
                             if (registering && id != null) {
                                 pickerField = EntryPickerField.PAYMENT
                             }
                         }
                         EntryPickerField.PAYMENT -> {
+                            paymentChosen = preset != null
                             paymentId = id
                             focusAfterPayment = registering && id != null
                         }

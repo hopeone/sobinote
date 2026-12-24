@@ -1,5 +1,7 @@
 package com.hopeone.ollibudget
 
+import com.hopeone.ollibudget.data.Category
+import com.hopeone.ollibudget.data.PaymentMethod
 import com.hopeone.ollibudget.data.TransactionType
 
 internal enum class EntryField {
@@ -26,4 +28,25 @@ internal fun entryForm(type: TransactionType): EntryForm = when (type) {
     TransactionType.SALES -> incomeForm
     TransactionType.PURCHASE -> expenseForm
     TransactionType.DAILY_SALES -> salesForm
+}
+
+// 개별 신규 등록과 ‘저장 후 계속’에만 적용한다. 매출은 기존 마지막 거래수단을 사용한다.
+internal data class EntryDefaults(val categoryId: Long?, val paymentId: Long?)
+
+internal fun entryDefaults(
+    type: TransactionType, categories: List<Category>, methods: List<PaymentMethod>
+): EntryDefaults? {
+    val (category, method) = when (type) {
+        TransactionType.SALES -> "카드사 정산" to "현금"
+        TransactionType.PURCHASE -> "양념" to "카드"
+        TransactionType.DAILY_SALES -> return null
+    }
+    // Room의 position, id 순서를 유지한다. 이름의 앞뒤와 중간 공백은 무시한다.
+    fun String.compact() = filterNot { it.isWhitespace() }
+    val activeCategories = categories.filter { it.active && it.type == type.code }
+    val activeMethods = methods.filter { it.active && it.type == type.code }
+    return EntryDefaults(
+        (activeCategories.firstOrNull { it.name.compact() == category.compact() } ?: activeCategories.firstOrNull())?.id,
+        (activeMethods.firstOrNull { it.name.compact() == method.compact() } ?: activeMethods.firstOrNull())?.id
+    )
 }
