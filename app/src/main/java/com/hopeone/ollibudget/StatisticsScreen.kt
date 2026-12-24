@@ -28,9 +28,10 @@ internal fun StatisticsScreen(
     var view by rememberSaveable { mutableIntStateOf(0) }
     var methodType by rememberSaveable { mutableStateOf(TransactionType.PURCHASE) }
     val month = YearMonth.parse(monthText)
-    PeriodHeader(month, false, { monthText = it.toString() })
+    PeriodHeader(month, false, { monthText = it.toString() },
+        details = if (detailed) null else ({ details(true) }))
     if (!detailed) {
-        CategoryAnalysis(entries, categories, methods, month) { details(true) }
+        CategoryAnalysis(entries, categories, methods, month)
         return
     }
     val labels = listOf("월별 추이", "거래처별 지출", "거래수단별", "매출")

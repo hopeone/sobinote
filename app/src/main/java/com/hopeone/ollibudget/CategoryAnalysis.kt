@@ -51,7 +51,7 @@ private fun CategoryDot(index: Int) {
 @Composable
 internal fun CategoryAnalysis(
     entries: List<BudgetEntry>, categories: List<Category>, methods: List<PaymentMethod>,
-    month: YearMonth, more: () -> Unit
+    month: YearMonth
 ) {
     var type by rememberSaveable { mutableStateOf(TransactionType.PURCHASE) }
     val colors = MaterialTheme.colorScheme
@@ -62,19 +62,16 @@ internal fun CategoryAnalysis(
     val total = slices.fold(BigInteger.ZERO, BigInteger::add)
     val names = remember(categories) { categories.associate { it.id to (it.name + if (it.active) "" else " (삭제됨)") } }
     fun label(row: CategoryAmount) = names[row.id] ?: "미분류"
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).selectableGroup().background(colors.surface, CircleShape).padding(3.dp)) {
-            listOf(TransactionType.SALES, TransactionType.PURCHASE).forEach { option ->
-                val active = type == option
-                Box(Modifier.weight(1f).background(if (active) colors.primaryContainer else Color.Transparent, CircleShape)
-                    .selectable(active, role = Role.Tab) { type = option }.heightIn(min = 48.dp),
-                    contentAlignment = Alignment.Center) {
-                    Text(option.label, color = if (active) colors.primary else colors.onSurfaceVariant,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
-                }
+    Row(Modifier.fillMaxWidth().selectableGroup().background(colors.surface, CircleShape).padding(3.dp)) {
+        listOf(TransactionType.SALES, TransactionType.PURCHASE).forEach { option ->
+            val active = type == option
+            Box(Modifier.weight(1f).background(if (active) colors.primaryContainer else Color.Transparent, CircleShape)
+                .selectable(active, role = Role.Tab) { type = option }.heightIn(min = 48.dp),
+                contentAlignment = Alignment.Center) {
+                Text(option.label, color = if (active) colors.primary else colors.onSurfaceVariant,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
             }
         }
-        TextButton(more) { Text("상세 통계") }
     }
     key(month, type) {
         var detail by remember { mutableStateOf<CategoryAmount?>(null) }

@@ -48,6 +48,6 @@ private fun CategoryPreview() {
     val rows = categories.map { BudgetEntry(it.id, type.code, month.atDay(2).toEpochDay(),
         it.name, 420000L / it.id, categoryId = it.id) }
     OlliBudgetTheme {
-        Surface { Column { CategoryAnalysis(rows, categories, emptyList(), month) {} } }
+        Surface { Column { CategoryAnalysis(rows, categories, emptyList(), month) } }
     }
 }

@@ -1,5 +1,6 @@
 package com.hopeone.ollibudget
 
+import com.hopeone.ollibudget.ui.theme.AppColors
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
@@ -65,7 +66,8 @@ private fun TotalsRow(totals: CashTotals) {
 
 // 통계와 달력에서 같은 연도 선택기를 사용하고 달력에서만 월도 선택한다.
 @Composable
-internal fun PeriodHeader(period: YearMonth, annual: Boolean, change: (YearMonth) -> Unit, more: (() -> Unit)? = null) {
+internal fun PeriodHeader(period: YearMonth, annual: Boolean, change: (YearMonth) -> Unit,
+                          more: (() -> Unit)? = null, details: (() -> Unit)? = null) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val unit = if (annual) "해" else "달"
     fun step(delta: Long) = change(if (annual) period.plusYears(delta) else period.plusMonths(delta))
@@ -81,6 +83,7 @@ internal fun PeriodHeader(period: YearMonth, annual: Boolean, change: (YearMonth
         if (more != null) TextButton(more, contentPadding = PaddingValues(horizontal = 6.dp)) {
             Text(if (annual) "상세 통계" else "거래내역")
         }
+        if (details != null) TextButton(details) { Text("상세 통계") }
     }
     if (picking) {
         var year by rememberSaveable { mutableStateOf(period.year.toString()) }
@@ -174,7 +177,7 @@ internal fun AnnualScreen(entries: List<BudgetEntry>, more: () -> Unit, open: (Y
                                     style = digits, color = expense, textAlign = TextAlign.End)
                             }
                             Text("합계 ${money(totals.balance)}원", style = small, textAlign = TextAlign.End,
-                                color = if (totals.balance.signum() < 0) expense else palette.onSurfaceVariant)
+                                color = if (totals.balance.signum() == 0) AppColors.TextSecondary else AppColors.TextPrimary)
                         }
                     }
                     HorizontalDivider(thickness = 0.5.dp)
