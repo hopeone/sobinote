@@ -1,0 +1,10 @@
+{
+  "versionCode": 11,
+  "versionName": "2.0",
+  "releaseDate": "2026-12-23",
+  "releaseNotes": [
+    "수동 백업 만들기 및 안전 복원",
+    "설정 화면 정리"
+  ],
+  "downloadUrl": "https://github.com/hopeone/sobinote/releases/latest"
+}

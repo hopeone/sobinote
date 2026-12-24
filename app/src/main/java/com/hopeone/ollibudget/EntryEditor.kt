@@ -134,21 +134,19 @@ internal fun EntryEditor(
     val registering = entry == null
     // 날짜부터 메모까지 유형별로 제공하는 항목만 원래 양식 순서대로 표시한다.
     val fields = if (registering) form.registration else form.editing
-    val advanceIncomeFields = entry == null && type == TransactionType.SALES
-    val advanceExpenseFields = registering && type == TransactionType.PURCHASE
-    val expenseAmountFocus = remember { FocusRequester() }
+    val formScroll = rememberScrollState()
+    val amountFocus = remember { FocusRequester() }
     var pickerField by rememberSaveable { mutableStateOf<EntryPickerField?>(null) }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var focusAfterPayment by rememberSaveable { mutableStateOf(false) }
-    val showDescription = EntryField.DESCRIPTION in fields
     var day by rememberSaveable { mutableLongStateOf(entry?.day ?: initialDay ?: LocalDate.now().toEpochDay()) }
     val description = rememberTextFieldState(entry?.description.orEmpty())
     val amount = rememberTextFieldState(entry?.amount?.toString().orEmpty())
     val memo = rememberTextFieldState(entry?.memo.orEmpty())
     var categoryId by rememberSaveable { mutableStateOf(entry?.categoryId) }
-    // 신규 초안은 이전 거래수단을 불러오지 않고, 수정은 저장된 선택을 유지한다.
-    var paymentId by rememberSaveable { mutableStateOf(entry?.paymentMethodId) }
+    // 기존 거래의 빈 거래수단도 그대로 보존한다.
+    var paymentId by rememberSaveable { mutableStateOf(if (registering) defaults?.get(type) else entry?.paymentMethodId) }
     var vendorId by rememberSaveable { mutableStateOf(entry?.vendorId) }
     val categoryRows = categories.filter { it.type == type.code && (it.active || it.id == entry?.categoryId) }
     val methodRows = methods.filter { it.type == type.code && (it.active || it.id == entry?.paymentMethodId) }
@@ -158,7 +156,6 @@ internal fun EntryEditor(
     var deleting by rememberSaveable { mutableStateOf(false) }
     var management by rememberSaveable { mutableStateOf<Int?>(null) }
     val descriptionFocus = remember { FocusRequester() }
-    var focusAfterSave by rememberSaveable { mutableStateOf(false) }
     fun draft() = arrayListOf(day.toString(), categoryId?.toString(), paymentId?.toString(), vendorId?.toString(),
         description.text.toString(), amount.text.toString(), memo.text.toString(), attachment)
     var baseline by rememberSaveable { mutableStateOf(draft()) }
@@ -178,23 +175,23 @@ internal fun EntryEditor(
             amount.edit { replace(0, length, "") }
             memo.edit { replace(0, length, "") }
             attachment = null
+            categoryId = null
+            vendorId = null
+            focusAfterPayment = false
+            focusManager.clearFocus()
+            keyboard?.hide()
+            pickerField = EntryPickerField.CATEGORY
             baseline = draft()
             model.acknowledgeSave(outcome)
-            focusAfterSave = true
+            formScroll.scrollTo(0)
         } else {
             model.acknowledgeSave(outcome)
             close()
         }
     }
-    LaunchedEffect(focusAfterSave, busy) {
-        if (focusAfterSave && !busy) {
-            descriptionFocus.requestFocus()
-            focusAfterSave = false
-        }
-    }
     LaunchedEffect(focusAfterPayment, pickerField, busy) {
         if (focusAfterPayment && pickerField == null && !busy) {
-            // 패널이 닫힌 뒤 신규 수입은 금액, 신규 지출은 거래 내용에 포커스를 준다.
+            // 선택 패널이 닫혀 입력란이 배치된 뒤 포커스를 옮긴다.
             withFrameNanos { }
             descriptionFocus.requestFocus()
             keyboard?.show()
@@ -227,7 +224,7 @@ internal fun EntryEditor(
         val panelHeight = (maxHeight * 0.45f).coerceAtMost(320.dp)
         Column(Modifier.fillMaxSize()) {
             Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(formScroll).padding(horizontal = 16.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     BudgetIconButton(R.drawable.ic_budget_back, R.string.entry_back) { requestExit() }
@@ -308,18 +305,13 @@ internal fun EntryEditor(
                             EntryTextField(
                                 description, stringResource(R.string.entry_description),
                                 closePickerOnFocus.focusRequester(descriptionFocus), enabled = !busy,
-                                nextFocus = if (advanceExpenseFields) expenseAmountFocus else null
+                                nextFocus = if (registering) amountFocus else null
                             )
                         }
                         EntryField.AMOUNT -> {
-                            val focus = when {
-                                !showDescription -> Modifier.focusRequester(descriptionFocus)
-                                advanceExpenseFields -> Modifier.focusRequester(expenseAmountFocus)
-                                else -> Modifier
-                            }
                             EntryTextField(
                                 amount, stringResource(R.string.entry_amount),
-                                closePickerOnFocus.then(focus), enabled = !busy, numeric = true
+                                closePickerOnFocus.focusRequester(amountFocus), enabled = !busy, numeric = true
                             )
                         }
                         EntryField.VENDOR -> EntrySelectionRow(
@@ -370,13 +362,13 @@ internal fun EntryEditor(
                     when (field) {
                         EntryPickerField.CATEGORY -> {
                             categoryId = id
-                            if (advanceIncomeFields || (advanceExpenseFields && id != null)) {
+                            if (registering && id != null) {
                                 pickerField = EntryPickerField.PAYMENT
                             }
                         }
                         EntryPickerField.PAYMENT -> {
                             paymentId = id
-                            focusAfterPayment = advanceIncomeFields || (advanceExpenseFields && id != null)
+                            focusAfterPayment = registering && id != null
                         }
                         EntryPickerField.VENDOR -> vendorId = id
                     }

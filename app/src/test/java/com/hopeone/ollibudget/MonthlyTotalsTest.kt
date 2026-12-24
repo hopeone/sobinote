@@ -37,4 +37,10 @@ class MonthlyTotalsTest {
         val a = entry(TransactionType.SALES, "2026-11-01", Long.MAX_VALUE)
         assertEquals(Long.MAX_VALUE.toBigInteger() * 2.toBigInteger(), monthTotals(listOf(a, a), month).balance)
     }
+
+    @Test fun categorySharesHandleZeroAndLargeTotals() {
+        val amount = Long.MAX_VALUE.toBigInteger()
+        assertEquals(0.0, expenseShare(amount, 0L.toBigInteger()), 0.0)
+        assertEquals(0.5, expenseShare(amount, amount + amount), 0.00001)
+    }
 }

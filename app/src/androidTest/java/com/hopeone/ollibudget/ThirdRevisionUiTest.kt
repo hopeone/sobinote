@@ -117,13 +117,14 @@ class ThirdRevisionUiTest {
             }
         }
         compose.onNodeWithText("미선택").assertDoesNotExist()
-        compose.onNodeWithText("패널 테스트 수단").assertDoesNotExist()
+        compose.onNodeWithText("패널 테스트 수단").assertExists()
         compose.onNodeWithText("카테고리").performClick()
         compose.onNodeWithText("지출 전용 분류").assertDoesNotExist()
         compose.onNodeWithText("패널 테스트 분류").performClick()
-        compose.onNodeWithText("패널 테스트 수단").performClick()
+        compose.onNode(hasText("패널 테스트 수단") and isSelected()).performClick()
         compose.onNodeWithText("패널 테스트 수단").assertExists()
         val amount = compose.onNode(hasSetTextAction() and hasText("금액"))
+        compose.onNode(hasSetTextAction() and hasText("거래 내용")).assertIsFocused().performImeAction()
         amount.assertIsFocused().performTextInput("5000")
         compose.onNodeWithText("거래처").performScrollTo().performClick()
         compose.onNodeWithContentDescription("항목 편집").performClick()
@@ -151,7 +152,7 @@ class ThirdRevisionUiTest {
                 )
             }
         }
-        compose.onNodeWithText("거래 내용").assertDoesNotExist()
+        compose.onNodeWithText("거래 내용").assertExists()
         if (type == TransactionType.DAILY_SALES) compose.onNodeWithText("사진 선택").assertDoesNotExist()
         val amount = compose.onNode(hasSetTextAction() and hasText("금액"))
         amount.performTextInput("9000")
@@ -162,7 +163,8 @@ class ThirdRevisionUiTest {
             assertNull(rows.single().paymentMethodId)
             outcome = null
         }
-        amount.assertIsFocused().performTextInput("500")
+        compose.onNodeWithContentDescription("닫기").performClick()
+        amount.performScrollTo().performTextInput("500")
         compose.onNodeWithContentDescription("뒤로가기").performScrollTo().performClick()
         compose.onNodeWithText("입력 중인 거래에서 나가시겠습니까?").assertExists()
         compose.onNodeWithText("나가기").performClick()

@@ -43,7 +43,7 @@ class HomeSummaryUiTest {
         val selected = androidx.compose.runtime.mutableIntStateOf(0)
         compose.setContent { OlliBudgetTheme { BudgetNavigation(selected.intValue) { selected.intValue = it } } }
         var left = -1f
-        for (label in listOf("홈", "달력", "영수증", "통계", "설정")) {
+        for (label in listOf("홈", "달력", "분석", "설정")) {
             val node = compose.onNodeWithText(label)
             val next = node.fetchSemanticsNode().boundsInRoot.left
             check(next > left)
@@ -58,17 +58,17 @@ class HomeSummaryUiTest {
         val rows = (1L..50L).map { BudgetEntry(it, TransactionType.PURCHASE.code, day, "거래 $it", 100L) }
         compose.setContent { OlliBudgetTheme { Home(rows, emptyList(), emptyList(), edit = {}) } }
         val top = compose.onNodeWithText("수입").fetchSemanticsNode().boundsInRoot.top
-        compose.onNodeWithText("일 합계 -5,000원").assertIsDisplayed()
+        compose.onNodeWithText("합계 -5,000원").assertIsDisplayed()
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(48)
         check(compose.onNodeWithText("수입").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top == top)
         compose.onNodeWithContentDescription("이전 달").performClick()
         compose.onNodeWithText("거래 내역이 없습니다.").assertIsDisplayed()
         compose.onNodeWithContentDescription("다음 달").performClick()
-        compose.onNodeWithText("일 합계 -5,000원").assertIsDisplayed()
+        compose.onNodeWithText("합계 -5,000원").assertIsDisplayed()
     }
 
     @Test
-    fun summariesAreReadOnlyAndHomeListShowsOnlyIncomeAndExpenses() {
+    fun balanceIsReadOnlyAndSalesStaySeparate() {
         val day = LocalDate.now().toEpochDay()
         val entries = listOf(
             BudgetEntry(1L, TransactionType.SALES.code, day, "정산 입금", 100_000L),
@@ -77,15 +77,17 @@ class HomeSummaryUiTest {
             BudgetEntry(4L, TransactionType.SALES.code, day, "", 7_000L),
             BudgetEntry(5L, TransactionType.DAILY_SALES.code, day, "", 4_000L)
         )
+        val selected = androidx.compose.runtime.mutableStateOf(HomeSummary.BALANCE)
         var editedId: Long? = null
         compose.setContent {
             OlliBudgetTheme {
-                Home(entries, emptyList(), emptyList(), edit = { editedId = it })
+                Home(entries, emptyList(), emptyList(), edit = { editedId = it },
+                    selected = selected.value, choose = { selected.value = it })
             }
         }
         for (label in listOf("수입", "지출", "합계", "매출")) {
             compose.onNodeWithText(label).assertExists()
-            compose.onNode(hasText(label) and hasClickAction()).assertDoesNotExist()
+            compose.onNode(hasText(label) and hasClickAction()).assertExists()
         }
         compose.onNodeWithText("87,000원").assertExists()
         compose.onNodeWithText("204,000원").assertExists()
@@ -93,7 +95,12 @@ class HomeSummaryUiTest {
         compose.onNodeWithText("+7,000원").performScrollTo().assertExists()
         compose.onNodeWithText("-20,000원").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("홀 판매").assertDoesNotExist()
-        compose.onNode(hasText("양파 구입") and hasClickAction()).performClick()
-        compose.runOnIdle { org.junit.Assert.assertEquals(2L, editedId) }
+        compose.onNode(hasText("양파 구입") and hasClickAction()).assertDoesNotExist()
+        compose.runOnIdle { org.junit.Assert.assertNull(editedId) }
+        compose.onNodeWithText("매출").performClick()
+        compose.onNodeWithText("매출 204,000원").assertExists()
+        compose.onNodeWithText("양파 구입").assertDoesNotExist()
+        compose.onNodeWithText("홀 판매").performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals(3L, editedId) }
     }
 }

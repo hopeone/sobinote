@@ -61,13 +61,11 @@
     <string-array name="budget_tabs">
         <item>@string/home_title</item>
         <item>달력</item>
-        <item>영수증</item>
-        <item>통계</item>
+        <item>분석</item>
         <item>@string/home_settings</item>
     </string-array>
     <string name="budget_add">거래 추가</string>
     <string name="budget_empty">거래 내역이 없습니다.</string>
-    <string name="budget_receipt_pending">영수증 기능은 추후 제공됩니다.</string>
     <string name="home_prev">이전 달</string>
     <string name="home_next">다음 달</string>
     <string name="home_month">%1$d년 %2$d월</string>

@@ -1,5 +1,20 @@
 # OlliBudget 개발 진행 현황
 
+## 2026-12-24 · 소비노트 v2.0 (버전 코드 11) · 입력과 월별 조회 개편
+
+- EntryEditor.kt, EntryForms.kt에서 계속하기 성공 시 유형·날짜·거래수단만 남기고 카테고리부터 다시 입력하도록 변경했다.
+- MainActivity.kt, BudgetScreens.kt, CalendarScreen.kt에서 홈·달력·분석·설정으로 메뉴를 정리하고 유형별 홈과 날짜별 집계, 선택일의 전체 거래를 표시한다.
+- SettingsScreen.kt에서 카테고리·거래수단 순서를 임시 편집한 뒤 완료 시 저장한다. StatisticsScreen.kt에 월 요약, 비교 막대와 지출 비중 도넛을 추가했다.
+- Theme.kt, strings.xml, ic_sobinote.xml, ic_launcher_background.xml, themes.xml과 sobinote_start.xml에 골드 강조색과 실행 화면을 적용했다.
+- UpdateCheck.kt에서 직접 설치본은 version.json의 버전 코드를 확인하고 Play 설치본은 스토어로 연결한다. version.json 예제와 UPDATE_GUIDE.md를 추가했다.
+- HomeSummaryUiTest.kt, ThirdRevisionUiTest.kt, MonthlyTotalsTest.kt, UpdateCheckTest.kt를 변경했다.
+
+### 검증 범위
+- Android Studio Gradle에서 assembleDebug, testDebugUnitTest(15개 통과), assembleDebugAndroidTest 성공. 기기 테스트 APK는 빌드만 했다.
+- 내보낸 Room 1·2 스키마로 SQLite 메모리 DB를 만들어 기존 이전 SQL을 실행했다. 거래 금액·거래수단·미지정 저장 시각과 2버전의 영수증 이름을 확인했다. DB는 3을 유지한다.
+- 백업 ZIP의 사진 추출, 손상·경로 이탈·크기 제한 거부 테스트를 통과했다. 형식 1·2 처리와 안전 백업, 교체 트랜잭션 코드는 유지했다.
+- SM-S908N 설치·실행, Room 기기 이전, 실제 복원·롤백, 화면 확대·키보드·정렬 재실행, 배포 서버와 Play 연결 검증은 남아 있다. 버전·서명 변경과 배포는 하지 않았다.
+
 ## 2026-12-23 소비노트 v2.0(11) · 수동 백업 및 복원
 
 - 홈 검색을 오른쪽 끝에 두고 설정은 하단에서 연다. 설정을 기본 설정·백업 및 복원·앱 정보로 구분했다.

@@ -21,70 +21,49 @@ private const val REPOSITORY = "hopeone/sobinote"
 internal fun installedVersion(context: Context): String =
     context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 
-// 소수점 이하가 아니라 각 자릿수를 독립적으로 비교한다. 없는 끝자리는 0이다.
-internal fun newerRelease(current: String, remote: String): Boolean {
-    fun parts(value: String): List<Int> {
-        require(value.matches(Regex("""[vV]?[0-9]+(\.[0-9]+)+""")))
-        return value.trimStart('v', 'V').split('.').map { it.toInt() }
-    }
-    val local = parts(current)
-    val latest = parts(remote)
-    for (i in 0 until maxOf(local.size, latest.size)) {
-        val a = local.getOrElse(i) { 0 }
-        val b = latest.getOrElse(i) { 0 }
-        if (a != b) return b > a
-    }
-    return false
-}
-
-internal fun updateFailure(status: Int, limited: Boolean = false) = when {
-    limited || status == 429 -> "GitHub API 호출 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."
-    status == 404 -> "등록된 정식 릴리즈가 없습니다."
-    status == 401 || status == 403 -> "저장소에 접근할 수 없습니다. 공개 배포 설정을 확인해 주세요."
-    status == 0 -> "저장소가 비공개이거나 찾을 수 없어 업데이트를 확인할 수 없습니다."
-    else -> "GitHub API 요청에 실패했습니다. (오류 $status)"
+// 공개 배포 페이지를 고정해 외부 JSON이 임의 주소로 이동시키지 못하게 한다.
+internal const val RELEASE_PAGE = "https://github.com/$REPOSITORY/releases/latest"
+internal fun newerRelease(current: Long, remote: Long): Boolean {
+    require(remote > 0)
+    return remote > current
 }
 
 private data class Update(val message: String, val page: String? = null)
 
-private suspend fun checkRelease(current: String): Update = withContext(Dispatchers.IO) {
-    fun request(path: String) = (URL("https://api.github.com/repos/$REPOSITORY$path")
-        .openConnection() as HttpURLConnection).apply {
-        connectTimeout = 10000
-        readTimeout = 15000
-        instanceFollowRedirects = false
-        setRequestProperty("Accept", "application/vnd.github+json")
-        setRequestProperty("User-Agent", "Sobinote")
-    }
+private suspend fun checkRelease(current: Long): Update = withContext(Dispatchers.IO) {
     try {
-        val connection = request("/releases/latest")
+        val connection = URL("https://olli.co.kr/sobinote/version.json").openConnection() as HttpURLConnection
         val release = try {
-            val status = connection.responseCode
-            if (status == 404) {
-                // GitHub는 비공개 저장소와 릴리즈 미등록 모두에 404를 반환한다.
-                val repo = request("")
-                try {
-                    val code = repo.responseCode
-                    return@withContext Update(updateFailure(when (code) {
-                        200 -> 404
-                        404 -> 0
-                        else -> code
-                    }, repo.getHeaderField("X-RateLimit-Remaining") == "0" && code == 403))
-                } finally { repo.disconnect() }
+            connection.connectTimeout = 10000
+            connection.readTimeout = 15000
+            connection.instanceFollowRedirects = false
+            when (val code = connection.responseCode) {
+                200 -> Unit
+                404, 204 -> return@withContext Update("서버에 버전 정보가 등록되지 않았습니다.")
+                else -> return@withContext Update("버전 서버 오류 ($code). 잠시 후 다시 시도해 주세요.")
             }
-            if (status != 200) return@withContext Update(updateFailure(status,
-                status == 403 && (connection.getHeaderField("X-RateLimit-Remaining") == "0" ||
-                    connection.getHeaderField("Retry-After") != null)))
-            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            val body = connection.inputStream.bufferedReader().use { reader ->
+                buildString {
+                    val buffer = CharArray(4096)
+                    while (true) {
+                        val count = reader.read(buffer)
+                        if (count < 0) break
+                        require(length + count <= 65536)
+                        append(buffer, 0, count)
+                    }
+                }
+            }
+            JSONObject(body)
         } finally { connection.disconnect() }
-        if (release.getBoolean("draft") || release.getBoolean("prerelease")) return@withContext Update(updateFailure(404))
-        val tag = release.getString("tag_name")
-        val version = "현재 버전 : v$current"
-        if (!newerRelease(current, tag)) return@withContext Update("현재 최신 버전입니다.\n\n$version")
-        val page = release.getString("html_url")
-        require(page == "https://github.com/$REPOSITORY/releases/tag/$tag")
-        val notes = if (release.isNull("body")) "" else release.getString("body")
-        Update("새로운 버전이 있습니다.\n\n$version\n최신 버전 : v${tag.trimStart('v', 'V')}\n\n업데이트 내용\n$notes", page)
+        val code = release.get("versionCode")
+        require(code is Int || code is Long)
+        val name = release.get("versionName") as String
+        require(name.isNotBlank() && release.get("downloadUrl") == RELEASE_PAGE)
+        java.time.LocalDate.parse(release.get("releaseDate") as String)
+        val notes = release.getJSONArray("releaseNotes")
+        val changes = (0 until notes.length()).joinToString("\n") { "• " + (notes.get(it) as String) }
+        if (!newerRelease(current, (code as Number).toLong())) return@withContext Update("현재 최신 버전입니다.")
+        Update("새 버전 v$name\n\n$changes", RELEASE_PAGE)
     } catch (e: CancellationException) { throw e }
     catch (_: java.net.SocketTimeoutException) { Update("서버 응답이 지연되고 있습니다. 다시 시도해 주세요.") }
     catch (_: java.io.IOException) { Update("네트워크 연결을 확인한 뒤 다시 시도해 주세요.") }
@@ -92,7 +71,7 @@ private suspend fun checkRelease(current: String): Update = withContext(Dispatch
 }
 
 @Composable
-internal fun UpdateCheck(version: String) {
+internal fun UpdateCheck() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
@@ -101,7 +80,22 @@ internal fun UpdateCheck(version: String) {
         if (!checking) {
             checking = true
             scope.launch {
-                try { result = checkRelease(version) } finally { checking = false }
+                try {
+                    val manager = context.packageManager
+                    val id = context.packageName
+                    @Suppress("DEPRECATION")
+                    val installer = if (android.os.Build.VERSION.SDK_INT >= 30)
+                        manager.getInstallSourceInfo(id).installingPackageName else manager.getInstallerPackageName(id)
+                    // Play 설치본은 스토어가 해당 계정에 제공하는 버전을 확인한다.
+                    if (installer == "com.android.vending") {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$id"))
+                            .setPackage(installer))
+                    } else {
+                        val info = manager.getPackageInfo(id, 0)
+                        result = checkRelease(androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info))
+                    }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { result = Update("설치 버전이나 스토어를 확인할 수 없습니다.") } finally { checking = false }
             }
         }
     }

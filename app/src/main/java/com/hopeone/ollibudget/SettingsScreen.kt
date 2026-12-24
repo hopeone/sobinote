@@ -56,18 +56,25 @@ internal fun SettingsScreen(
     val categoryRows = categories.filter { it.active && it.type == type.code }
     val methodRows = methods.filter { it.active && it.type == type.code }
     val vendorRows = vendors.filter { it.active }
-    val options = when (section) {
+    val original = when (section) {
         0 -> categoryRows.map { Option(it.id, it.name) }
         1 -> methodRows.map { Option(it.id, it.name) }
         else -> vendorRows.map { Option(it.id, it.name) }
     }
+    // 완료 전에는 ID 순서만 임시로 바꾼다. 취소하거나 원본 목록이 바뀌면 폐기한다.
+    var pending by remember(section, type, original) { mutableStateOf<List<Option>?>(null) }
+    val options = pending ?: original
+    val ordering = pending != null
     fun move(index: Int, delta: Int) {
         if (delta == 0 || index !in options.indices || index + delta !in options.indices) return
         val order = options.toMutableList()
         order.add(index + delta, order.removeAt(index))
-        val positions = order.mapIndexed { position, option -> option.id to position }.toMap()
-        if (section == 0) model.saveCategories(categoryRows.map { it.copy(position = positions.getValue(it.id)) })
-        if (section == 1) model.savePaymentMethods(methodRows.map { it.copy(position = positions.getValue(it.id)) })
+        pending = order
+    }
+    fun commitOrder() {
+        val positions = options.mapIndexed { position, option -> option.id to position }.toMap()
+        if (section == 0) model.saveCategories(categoryRows.map { it.copy(position = positions.getValue(it.id)) }) { pending = null }
+        if (section == 1) model.savePaymentMethods(methodRows.map { it.copy(position = positions.getValue(it.id)) }) { pending = null }
     }
     if (section == 3) {
         AppSettings(model) { selectedSection = it }
@@ -80,10 +87,19 @@ internal fun SettingsScreen(
             Text("${labels[section]} 관리")
         }
     }
-    if (section != 2 && fixedType == null) Choice("거래 유형", TransactionType.entries, type, { it.label }) { selectedType = it }
-    Button(onClick = { editId = 0L }, enabled = !busy) { Text("${labels[section]} 추가") }
+    if (!ordering && section != 2 && fixedType == null) Choice("거래 유형", TransactionType.entries, type, { it.label }) { selectedType = it }
+    BackHandler(enabled = ordering) { if (!busy) pending = null }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (ordering) {
+            Button(::commitOrder, enabled = !busy) { Text("완료") }
+            TextButton({ pending = null }, enabled = !busy) { Text("취소") }
+        } else {
+            Button({ editId = 0L }, enabled = !busy) { Text("${labels[section]} 추가") }
+            if (section != 2) TextButton({ pending = original }, enabled = !busy && original.size > 1) { Text("순서 변경") }
+        }
+    }
     key(section, type) {
-        ManagementRows(options, allowDrag = section != 2, busy = busy, onMove = ::move,
+        ManagementRows(options, allowDrag = ordering, busy = busy, onMove = ::move,
             edit = { editId = it }, delete = { deleteId = it })
     }
     editId?.let { id ->
@@ -162,7 +178,7 @@ private fun ManagementRows(
     var draggedId by remember { mutableStateOf<Long?>(null) }
     var dragY by remember { mutableFloatStateOf(0f) }
     // 손잡이 크기와 자동 스크롤이 시작되는 가장자리 폭이다.
-    val handleSize = 44.dp
+    val handleSize = 48.dp
     val edge = with(LocalDensity.current) { handleSize.toPx() }
     val currentOptions by rememberUpdatedState(options)
     val move by rememberUpdatedState(onMove)
@@ -190,7 +206,7 @@ private fun ManagementRows(
     val dragModifier = if (!allowDrag || busy || options.size < 2) Modifier else Modifier.pointerInput(edge) {
         detectDragGesturesAfterLongPress(
             onDragStart = { start ->
-                if (start.x <= edge) {
+                if (start.x >= size.width - edge) {
                     val item = listState.layoutInfo.visibleItemsInfo.firstOrNull {
                         start.y >= it.offset && start.y < it.offset + it.size
                     }
@@ -229,6 +245,7 @@ private fun ManagementRows(
                 ).padding(vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Text(option.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 if (allowDrag) {
                     val moveUp = stringResource(R.string.management_move_up)
                     val moveDown = stringResource(R.string.management_move_down)
@@ -244,10 +261,10 @@ private fun ManagementRows(
                         },
                         contentAlignment = Alignment.Center
                     ) { Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_budget_drag), null, tint = MaterialTheme.colorScheme.primary) }
+                } else {
+                    TextButton(onClick = { edit(option.id) }, enabled = !busy && !dragging) { Text("수정") }
+                    TextButton(onClick = { delete(option.id) }, enabled = !busy && !dragging) { Text("삭제") }
                 }
-                Text(option.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = { edit(option.id) }, enabled = !busy && !dragging) { Text("수정") }
-                TextButton(onClick = { delete(option.id) }, enabled = !busy && !dragging) { Text("삭제") }
             }
             HorizontalDivider()
         }
@@ -272,7 +289,7 @@ private fun AppSettings(model: BudgetViewModel, manage: (Int) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_budget_settings), null, Modifier.size(22.dp))
             Spacer(Modifier.width(12.dp))
-            Choice("테마", listOf(true, false), dark, { if (it) "차콜·골드" else "화이트·인디고" }, change = model::setDarkTheme)
+            Choice("테마", listOf(true, false), dark, { if (it) "차콜·골드" else "화이트·골드" }, change = model::setDarkTheme)
         }
         SettingsItem("알림 설정", R.drawable.ic_budget_bell) {
             context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
@@ -286,7 +303,7 @@ private fun AppSettings(model: BudgetViewModel, manage: (Int) -> Unit) {
             Text("현재 버전")
             Text("v$version")
         }
-        UpdateCheck(version)
+        UpdateCheck()
     }
 }
 

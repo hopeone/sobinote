@@ -30,7 +30,7 @@ import androidx.compose.ui.semantics.Role
 import com.hopeone.ollibudget.ui.theme.BudgetStyle
 
 private val tabIcons = listOf(
-    R.drawable.ic_budget_home, R.drawable.ic_budget_calendar, R.drawable.ic_budget_receipt,
+    R.drawable.ic_budget_home, R.drawable.ic_budget_calendar,
     R.drawable.ic_budget_chart, R.drawable.ic_budget_settings
 )
 
@@ -88,6 +88,7 @@ private fun BudgetApp(model: BudgetViewModel) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     // 통계에서 월을 열어도 탭별 저장 상태와 통계 목록 위치를 유지한다.
     var monthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    var summary by rememberSaveable { mutableStateOf(HomeSummary.INCOME) }
     var fromYear by rememberSaveable { mutableStateOf(false) }
     var legacy by rememberSaveable { mutableStateOf(false) }
     var initialDay by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -114,7 +115,7 @@ private fun BudgetApp(model: BudgetViewModel) {
         when {
             currentId != null -> cancel()
             legacy -> legacy = false
-            fromYear -> { tab = 3; fromYear = false }
+            fromYear -> { tab = 2; legacy = true; fromYear = false }
             else -> tab = 0
         }
     }
@@ -128,10 +129,10 @@ private fun BudgetApp(model: BudgetViewModel) {
             }
         },
         floatingActionButton = {
-            if ((tab == 0 || (tab == 1 && legacy)) && currentId == null) {
+            if ((tab == 0 && summary.newType != null || (tab == 1 && legacy)) && currentId == null) {
                 val addEntry = {
                     if (!model.busy.value && model.paymentDefaults.value != null) {
-                        newType = TransactionType.PURCHASE
+                        newType = if (tab == 0) checkNotNull(summary.newType) else TransactionType.PURCHASE
                         initialDay = null
                         edit(0L)
                     }
@@ -153,7 +154,7 @@ private fun BudgetApp(model: BudgetViewModel) {
         }
     ) { padding ->
         // 등록·수정에서는 입력 폼만 안쪽 여백을 두고 선택 패널은 화면 양 끝까지 펼친다.
-        val contentPadding = if ((currentId == null && (legacy || tab !in listOf(1, 3))) || currentId == -1L) BudgetStyle.margin else 0.dp
+        val contentPadding = if ((currentId == null && (legacy || tab != 1)) || currentId == -1L) BudgetStyle.margin else 0.dp
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).padding(horizontal = contentPadding)) {
             if (currentId != null) {
                 val entry = entries.firstOrNull { it.id == currentId }
@@ -178,10 +179,10 @@ private fun BudgetApp(model: BudgetViewModel) {
                                 busy, editorResult?.takeIf { it.session == editorSession },
                                 { row, keepOpen -> model.save(row, editorSession, keepOpen) },
                                 { entry?.let { model.delete(it, close) } }, close, cancel, title,
-                                openBatch = if (currentId == 0L && type == TransactionType.SALES) ({
+                                openBatch = if (currentId == 0L && type != TransactionType.PURCHASE && initialDay == null) ({
                                     if (!model.busy.value && model.editorResult.value == null) editingId = -1L
                                 }) else null,
-                                selectType = if (currentId == 0L && initialDay == null) ({ newType = it }) else null,
+                                selectType = if (tab != 0 && currentId == 0L && initialDay == null) ({ newType = it }) else null,
                                 initialDay = initialDay
                             )
                         }
@@ -189,10 +190,10 @@ private fun BudgetApp(model: BudgetViewModel) {
                     else -> TextButton(onClick = close) { Text("돌아가기") }
                 }
             } else stateHolder.SaveableStateProvider(tab) {
-                if (legacy) TextButton(onClick = { legacy = false }) { Text(if (tab == 1) "달력으로" else "연간 통계로") }
-                if (tab == 2 || tab == 4) Text(stringArrayResource(R.array.budget_tabs)[tab], Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.headlineSmall)
+                if (legacy) TextButton(onClick = { legacy = false }) { Text(if (tab == 1) "달력으로" else "분석으로") }
+                if (tab == 3) Text(stringArrayResource(R.array.budget_tabs)[tab], Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.headlineSmall)
                 when (tab) {
-                    0 -> Home(entries, categories, methods, edit, onToday = {
+                    0 -> Home(entries, categories, methods, edit, summary, { summary = it }, onToday = {
                         monthText = YearMonth.from(it).toString()
                         requestedDay = it.toEpochDay()
                         todayRequest++
@@ -206,19 +207,13 @@ private fun BudgetApp(model: BudgetViewModel) {
                         newType = type
                         edit(0L)
                     }
-                    2 -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center) {
-                        Icon(painterResource(R.drawable.ic_budget_receipt), null, Modifier.size(48.dp),
-                            tint = MaterialTheme.colorScheme.primary)
-                        Text(stringResource(R.string.budget_receipt_pending), Modifier.padding(top = BudgetStyle.gap))
-                    }
-                    3 -> if (legacy) StatisticsScreen(entries, categories, methods, vendors)
-                    else AnnualScreen(entries, { legacy = true }) {
+                    2 -> if (!legacy) StatisticsScreen(entries, categories, methods, vendors) { legacy = true }
+                    else AnnualScreen(entries, { legacy = false }) {
                         monthText = it.toString()
                         fromYear = true
                         tab = 1
                     }
-                    4 -> SettingsScreen(model, categories, methods, vendors, busy)
+                    3 -> SettingsScreen(model, categories, methods, vendors, busy)
                 }
             }
         }

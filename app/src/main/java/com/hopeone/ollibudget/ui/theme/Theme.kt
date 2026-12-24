@@ -30,6 +30,8 @@ internal val ColorScheme.registrationFieldBackground: Color
 
 private val Charcoal = darkColorScheme(
     primary = BudgetGold,
+    primaryContainer = Color(0xFF302B24),
+    onPrimaryContainer = BudgetGold,
     onPrimary = Color(0xFF281B05),
     background = Color(0xFF181818),
     surface = Color(0xFF222222),
@@ -39,10 +41,10 @@ private val Charcoal = darkColorScheme(
 )
 
 private val Light = lightColorScheme(
-    primary = Color(0xFF5145DF),
+    primary = Color(0xFF755319),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFEBEDFF),
-    onPrimaryContainer = Color(0xFF342BA8),
+    primaryContainer = Color(0xFFEDE5D8),
+    onPrimaryContainer = Color(0xFF52390E),
     secondary = Color(0xFF5145B8),
     secondaryContainer = Color(0xFFE5E7FF),
     onSecondaryContainer = Color(0xFF322B91),
