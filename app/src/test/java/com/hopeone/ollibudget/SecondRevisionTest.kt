@@ -74,4 +74,12 @@ class SecondRevisionTest {
         assertEquals("현금", paymentDetails("현금", null, zone))
         assertEquals("", paymentDetails(null, null, zone))
     }
+
+    @Test
+    fun entrySubtitleOmitsSeparatorsForMissingValues() {
+        assertEquals("현금 오후 4:17 · 배달료", entrySubtitle("현금 오후 4:17", "배달료"))
+        assertEquals("현금", entrySubtitle("현금", "  "))
+        assertEquals("배달료", entrySubtitle("", "배달료"))
+        assertEquals("", entrySubtitle("", ""))
+    }
 }

@@ -26,8 +26,8 @@ android {
         applicationId = "com.hopeone.ollibudget"
         minSdk = 26
         targetSdk = 37
-        versionCode = 20
-        versionName = "3.0"
+        versionCode = 21
+        versionName = "3.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -42,6 +42,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 실사용 앱과 디버그 앱의 설치 및 저장 공간을 분리한다.
+            applicationIdSuffix = ".debug"
+        }
         release {
             if (useExistingSigning) signingConfig = signingConfigs.getByName("existingInstall")
             optimization {

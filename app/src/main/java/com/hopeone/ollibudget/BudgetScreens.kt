@@ -309,13 +309,12 @@ internal fun EntryList(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            if (!flatHome) Text(category, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                            if (!flatHome) Text(entry.description.ifBlank { "" }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Column(Modifier.weight(2f)) {
-                                if (flatHome || entry.description.isNotBlank()) Text(entry.description.ifBlank { category },
+                                Text(category,
                                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                val subtitle = if (flatHome && entry.categoryId != null && entry.description.isNotBlank())
-                                    listOf(details, category).filter { it.isNotBlank() }.joinToString(" · ") else details
+                                val subtitle = if (flatHome) entrySubtitle(details, entry.description) else details
                                 if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -359,6 +358,10 @@ private fun BudgetAmount(value: String, width: Dp, maximum: TextUnit) {
         maxLines = if (single) 1 else Int.MAX_VALUE
     )
 }
+
+// 거래수단·시각 또는 거래내용이 비어 있으면 구분점도 생략한다.
+internal fun entrySubtitle(details: String, description: String): String =
+    listOf(details, description).filter { it.isNotBlank() }.joinToString(" · ")
 
 private val saveTimeFormatter = DateTimeFormatter.ofPattern("a h:mm", Locale.KOREA)
 
