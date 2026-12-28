@@ -268,8 +268,8 @@ internal fun EntryList(
                     val date = LocalDate.ofEpochDay(day)
                     val totals = monthTotals(byDay[day].orEmpty(), YearMonth.from(date))
                     Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp, start = 4.dp, end = 4.dp)) {
-                        if (balance) {
-                            // 합계만 첫 줄에 날짜와 순금액을 두고, 아래에는 수입·지출의 이름과 금액을 함께 표시한다.
+                        if (!salesOnly) {
+                            // 수입·지출·합계는 같은 일별 헤더를 사용하고 정산 그룹은 합계 탭에서만 표시한다.
                             val total = money(totals.balance) + "원"
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(date.format(homeDayFormatter), style = MaterialTheme.typography.titleSmall,
@@ -281,8 +281,8 @@ internal fun EntryList(
                             }
                             SummaryAmounts(totals, listOf(HomeSummary.INCOME, HomeSummary.EXPENSE), daily = true)
                         } else {
-                            Text(date.format(if (salesOnly) salesDayFormatter else homeDayFormatter), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            SummaryAmounts(totals, if (salesOnly) listOf(HomeSummary.SALES) else HomeSummary.entries.take(3), amountsOnly = !salesOnly)
+                            Text(date.format(salesDayFormatter), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            SummaryAmounts(totals, listOf(HomeSummary.SALES))
                         }
                     }
                 } else
@@ -450,7 +450,7 @@ private fun dailyAmountColor(field: HomeSummary): Color {
 @Composable
 internal fun SummaryAmounts(
     totals: MonthTotals, fields: List<HomeSummary> = HomeSummary.entries,
-    amountsOnly: Boolean = false, daily: Boolean = amountsOnly
+    daily: Boolean = false
 ) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
         fields.forEach { field ->
@@ -458,9 +458,8 @@ internal fun SummaryAmounts(
             // 날짜 헤더에서도 화면 읽기 사용자는 각 금액의 종류를 들을 수 있다.
             val amount = money(field.amount(totals)) + "원"
             val label = "${field.label} $amount"
-            Text(if (amountsOnly) amount else label,
-                if (amountsOnly) Modifier.semantics { contentDescription = label } else Modifier, color = tint,
-                style = if (daily && !amountsOnly) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+            Text(label, color = tint,
+                style = if (daily) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                 textAlign = TextAlign.End)
         }
     }
