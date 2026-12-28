@@ -147,7 +147,7 @@ internal fun Home(
                 dismissButton = { TextButton(onClick = { monthPicker = false }) { Text("취소") } }
             )
         }
-        // 독립 매출 배지에는 긴 숫자를 위해 카드 전체 폭까지 허용한다.
+        // 상단 집계 항목은 선택 상태와 같은 색상을 사용한다.
         fun tab(field: HomeSummary) = if (choose == null) Modifier else
             Modifier.clip(BudgetStyle.card)
                 .background(if (field != selected) Color.Transparent else when (field) {
@@ -166,15 +166,18 @@ internal fun Home(
         Surface(Modifier.fillMaxWidth().padding(vertical = 6.dp), shape = BudgetStyle.card,
             color = palette.surface, shadowElevation = 1.dp) {
                 Column(Modifier.padding(6.dp)) {
-                val sales = HomeSummary.SALES
-                Column(Modifier.align(Alignment.End).padding(end = 12.dp).then(tab(sales))
-                    .heightIn(min = 48.dp), verticalArrangement = Arrangement.Center) {
-                    Row(Modifier
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        SummaryLabel(sales, ink(sales))
-                        Text(stringResource(R.string.entry_amount_won, money(sales.amount(totals))),
-                            style = MaterialTheme.typography.labelLarge, color = ink(sales))
+                // 매출 탭 외에는 배지 행 전체를 생략해 목록에 48dp를 돌려준다.
+                if (selected == HomeSummary.SALES) {
+                    val sales = HomeSummary.SALES
+                    Column(Modifier.align(Alignment.End).padding(end = 12.dp).then(tab(sales))
+                        .heightIn(min = 48.dp), verticalArrangement = Arrangement.Center) {
+                        Row(Modifier
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            SummaryLabel(sales, ink(sales))
+                            Text(stringResource(R.string.entry_amount_won, money(sales.amount(totals))),
+                                style = MaterialTheme.typography.labelLarge, color = ink(sales))
+                        }
                     }
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {

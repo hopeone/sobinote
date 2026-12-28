@@ -29,6 +29,9 @@ class DemoCapture {
             scenario.onActivity { it.window.insetsController?.hide(WindowInsets.Type.systemBars()) }
             fun save(name: String) {
                 ui.waitForIdle()
+                if (name in listOf("income", "expense", "balance")) {
+                    ui.onNodeWithText("매출").assertDoesNotExist()
+                }
                 SystemClock.sleep(550)
                 scenario.onActivity { check(it.lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED) }
                 val shot = checkNotNull(test.uiAutomation.takeScreenshot())

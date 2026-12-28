@@ -23,7 +23,7 @@ class HomeSummaryUiTest {
         compose.setContent {
             OlliBudgetTheme(darkTheme = false) {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(288.dp)) {
-                    Home(listOf(entry), emptyList(), emptyList(), edit = {})
+                    Home(listOf(entry), emptyList(), emptyList(), edit = {}, selected = HomeSummary.SALES)
                 }
             }
         }
@@ -85,19 +85,21 @@ class HomeSummaryUiTest {
                     selected = selected.value, choose = { selected.value = it })
             }
         }
-        for (label in listOf("수입", "지출", "합계", "매출")) {
+        for (label in listOf("수입", "지출", "합계")) {
             compose.onNodeWithText(label).assertExists()
             compose.onNode(hasText(label) and hasClickAction()).assertExists()
         }
         compose.onNodeWithContentDescription("합계 87,000원").assertExists()
-        compose.onNodeWithText("204,000원").assertExists()
+        compose.onNodeWithText("매출").assertDoesNotExist()
+        compose.onNodeWithText("204,000원").assertDoesNotExist()
         compose.onNodeWithText("정산 입금").assertExists()
         compose.onNodeWithText("+7,000원").performScrollTo().assertExists()
         compose.onNodeWithText("-20,000원").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("홀 판매").assertDoesNotExist()
         compose.onNode(hasText("양파 구입") and hasClickAction()).assertDoesNotExist()
         compose.runOnIdle { org.junit.Assert.assertNull(editedId) }
-        compose.onNodeWithText("매출").performClick()
+        // 홈 배지를 숨긴 상태에서도 매출 화면 자체의 집계와 수정 기능은 유지한다.
+        compose.runOnIdle { selected.value = HomeSummary.SALES }
         compose.onNodeWithText("매출 204,000원").assertExists()
         compose.onNodeWithText("양파 구입").assertDoesNotExist()
         compose.onNodeWithText("홀 판매").performClick()
