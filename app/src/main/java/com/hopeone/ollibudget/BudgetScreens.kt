@@ -268,7 +268,7 @@ internal fun EntryList(
                     val date = LocalDate.ofEpochDay(day)
                     val totals = monthTotals(byDay[day].orEmpty(), YearMonth.from(date))
                     Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp, start = 4.dp, end = 4.dp)) {
-                        Text(date.format(homeDayFormatter), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(date.format(if (salesOnly) salesDayFormatter else homeDayFormatter), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         SummaryAmounts(totals, if (salesOnly) listOf(HomeSummary.SALES) else HomeSummary.entries.take(3), amountsOnly = !salesOnly)
                     }
                 } else
@@ -387,7 +387,9 @@ internal fun EntryList(
     viewing?.let { ReceiptViewer(receiptNames(it)) { viewing = null } }
 }
 
-private val homeDayFormatter = DateTimeFormatter.ofPattern("M월 d일 EEEE", Locale.KOREA)
+// 조회 연월은 홈 상단에 유지하고 수입·지출·합계의 일자는 앞자리 0 없이 표시한다.
+private val homeDayFormatter = DateTimeFormatter.ofPattern("d일 EEEE", Locale.KOREA)
+private val salesDayFormatter = DateTimeFormatter.ofPattern("M월 d일 EEEE", Locale.KOREA)
 private val dayFormatter = DateTimeFormatter.ofPattern("yyyy년 M월 d일 EEEE", Locale.KOREA)
 
 // 최소 글씨 크기에서 한 줄을 초과하면 숫자를 생략하지 않고 여러 줄로 표시한다.
@@ -425,7 +427,14 @@ internal fun paymentDetails(name: String?, savedAt: Long?, zone: ZoneId = ZoneId
 internal fun SummaryAmounts(totals: MonthTotals, fields: List<HomeSummary> = HomeSummary.entries, amountsOnly: Boolean = false) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
         fields.forEach { field ->
-            val tint = summaryColor(field)
+            // 홈 일별 금액만 파랑·적색·검정으로 통일하고 어두운 테마에서는 밝은 대비색을 쓴다.
+            val tint = if (!amountsOnly) summaryColor(field) else when (field) {
+                HomeSummary.INCOME -> if (MaterialTheme.colorScheme.background.luminance() < 0.5f)
+                    Color(0xFF90CAF9) else Color(0xFF1565C0)
+                HomeSummary.BALANCE -> if (MaterialTheme.colorScheme.background.luminance() < 0.5f)
+                    MaterialTheme.colorScheme.onSurface else Color.Black
+                else -> summaryColor(field)
+            }
             // 날짜 헤더에서도 화면 읽기 사용자는 각 금액의 종류를 들을 수 있다.
             val amount = money(field.amount(totals)) + "원"
             val label = "${field.label} $amount"
