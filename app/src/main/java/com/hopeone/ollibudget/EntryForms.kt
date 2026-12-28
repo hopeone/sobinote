@@ -19,8 +19,13 @@ private val fields = listOf(
     EntryField.DATE, EntryField.CATEGORY, EntryField.PAYMENT, EntryField.DESCRIPTION,
     EntryField.AMOUNT, EntryField.VENDOR, EntryField.MEMO, EntryField.RECEIPT
 )
-private val incomeForm = EntryForm(fields, fields, requiresDescription = false)
-private val expenseForm = EntryForm(fields, fields, requiresDescription = true)
+// 신규 수입·지출만 금액을 먼저 표시한다. 수정과 매출은 기존 순서를 유지한다.
+private val cashFields = listOf(
+    EntryField.DATE, EntryField.AMOUNT, EntryField.DESCRIPTION, EntryField.PAYMENT,
+    EntryField.CATEGORY, EntryField.VENDOR, EntryField.MEMO, EntryField.RECEIPT
+)
+private val incomeForm = EntryForm(cashFields, fields, requiresDescription = false)
+private val expenseForm = EntryForm(cashFields, fields, requiresDescription = true)
 // 매출 수정 시 기존 거래처와 영수증은 유지한다.
 private val salesForm = EntryForm(fields - EntryField.VENDOR - EntryField.RECEIPT, fields, requiresDescription = false)
 

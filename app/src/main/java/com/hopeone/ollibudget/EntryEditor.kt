@@ -1,6 +1,8 @@
 package com.hopeone.ollibudget
 
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.hopeone.ollibudget.ui.theme.AppColors
 import androidx.compose.ui.graphics.SolidColor
 import androidx.activity.compose.BackHandler
 
@@ -86,7 +88,7 @@ private fun EntryTextField(
 ) {
     val palette = MaterialTheme.colorScheme
     // 금액만 한 단계 크게 표시하고 같은 자릿수의 숫자 폭을 일정하게 유지한다.
-    val valueStyle = if (numeric) MaterialTheme.typography.titleLarge.copy(
+    val valueStyle = if (numeric) MaterialTheme.typography.headlineMedium.copy(
         fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"
     ) else MaterialTheme.typography.bodyLarge
     var focused by remember { mutableStateOf(false) }
@@ -132,7 +134,8 @@ internal fun EntryEditor(
     model: BudgetViewModel, busy: Boolean, outcome: EditorSaveResult?,
     save: (BudgetEntry, Boolean) -> Unit, delete: () -> Unit, close: () -> Unit, cancel: () -> Unit, title: String, openBatch: (() -> Unit)?,
     selectType: ((TransactionType) -> Unit)? = null,
-    initialDay: Long? = null
+    initialDay: Long? = null,
+    cashOnly: Boolean = false
 ) {
     val form = entryForm(type)
     val registering = entry == null
@@ -260,15 +263,21 @@ internal fun EntryEditor(
                 if (entry != null || selectType != null) {
                     // 등록 유형 버튼의 간격과 강조색은 이 행에서 조정한다.
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TransactionType.entries.forEach { option ->
+                        val options = if (cashOnly && registering) listOf(TransactionType.SALES, TransactionType.PURCHASE)
+                            else TransactionType.entries
+                        options.forEach { option ->
                             val accent = when (option) {
                                 TransactionType.SALES -> homeAmountColor(false)
                                 TransactionType.PURCHASE -> homeAmountColor(true)
                                 TransactionType.DAILY_SALES -> MaterialTheme.colorScheme.primary
                             }
                             val selected = option == type
-                            // 신규 등록의 선택된 유형은 캡슐형 배경으로 강조한다.
-                            val fill = if (registering && selected) accent else Color.Transparent
+                            // 선택 배경은 흰 글씨와 대비되도록 어두운 테마에서도 같은 색을 사용한다.
+                            val fill = if (!registering || !selected) Color.Transparent else when (option) {
+                                TransactionType.SALES -> AppColors.Income
+                                TransactionType.PURCHASE -> AppColors.Expense
+                                else -> accent
+                            }
                             val foreground = when {
                                 registering && selected && option == TransactionType.DAILY_SALES -> MaterialTheme.colorScheme.onPrimary
                                 registering && selected -> Color.White
@@ -284,7 +293,8 @@ internal fun EntryEditor(
                                     }
                                 },
                                 enabled = actionsEnabled && selectType != null,
-                                modifier = Modifier.weight(1f).semantics { this.selected = selected },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 52.dp).semantics { this.selected = selected },
                                 border = if (registering) null else BorderStroke(1.dp, if (selected) accent else MaterialTheme.colorScheme.outline),
                                 colors = ButtonDefaults.outlinedButtonColors(
                                     containerColor = fill,
@@ -293,13 +303,42 @@ internal fun EntryEditor(
                                     disabledContentColor = if (selected) foreground else MaterialTheme.colorScheme.onSurfaceVariant
                                 ),
                                 contentPadding = CompactButtonPadding
-                            ) { Text(option.label, maxLines = 1) }
+                            ) {
+                                if (registering && selected) Text("✓ ")
+                                Text(if (cashOnly && registering) stringResource(R.string.entry_register_title, option.label)
+                                    else option.label, textAlign = TextAlign.Center)
+                            }
                         }
                     }
                 }
                 // 각 유형의 필드 순서는 전용 폼 구성에서 결정한다.
                 for (field in fields) key(field) {
-                    when (field) {
+                    // 수입·지출 신규 등록에서만 두 선택 항목을 같은 높이로 묶는다.
+                    val paired = registering && type != TransactionType.DAILY_SALES
+                    if (paired && field == EntryField.PAYMENT) {
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            for (picker in listOf(EntryPickerField.PAYMENT, EntryPickerField.CATEGORY)) {
+                                val payment = picker == EntryPickerField.PAYMENT
+                                val value = if (payment) methodRows.firstOrNull { it.id == activePaymentId }?.name
+                                    else categoryRows.firstOrNull { it.id == activeCategoryId }?.name
+                                Surface(onClick = { openPicker(picker) }, enabled = actionsEnabled,
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, if (pickerField == picker) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.outlineVariant)) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text(stringResource(if (payment) R.string.entry_payment else R.string.entry_category),
+                                            style = MaterialTheme.typography.labelMedium)
+                                        Row {
+                                            Text(value ?: "미선택", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                                            Text("▾")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (!paired || field != EntryField.CATEGORY) when (field) {
                         EntryField.DATE -> DateField(day, trigger = { open, show ->
                             EntrySelectionRow(
                                 stringResource(R.string.entry_date),

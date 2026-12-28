@@ -41,6 +41,16 @@ android {
         }
     }
 
+    // 촬영 명령에서만 별도 빌드와 테스트 대상을 등록해 일반 Debug와 Release를 유지한다.
+    if (providers.gradleProperty("sobinoteDemo").orNull == "true") {
+        buildTypes.create("demo") {
+            initWith(buildTypes.getByName("debug"))
+            applicationIdSuffix = ".demo"
+            matchingFallbacks += "debug"
+        }
+        testBuildType = "demo"
+    }
+
     buildTypes {
         debug {
             // 실사용 앱과 디버그 앱의 설치 및 저장 공간을 분리한다.

@@ -149,22 +149,33 @@ internal fun Home(
         }
         // 독립 매출 배지에는 긴 숫자를 위해 카드 전체 폭까지 허용한다.
         fun tab(field: HomeSummary) = if (choose == null) Modifier else
-            Modifier.selectable(selected == field, role = Role.Tab) { choose(field) }
+            Modifier.clip(BudgetStyle.card)
+                .background(if (field != selected) Color.Transparent else when (field) {
+                    HomeSummary.INCOME -> AppColors.Income
+                    HomeSummary.EXPENSE -> AppColors.Expense
+                    HomeSummary.BALANCE -> AppColors.TextPrimary
+                    HomeSummary.SALES -> AppColors.PrimaryBrown
+                }).selectable(selected == field, role = Role.Tab) { choose(field) }
+        @Composable fun SummaryLabel(field: HomeSummary, color: Color) {
+            Row {
+                if (selected == field) Text("✓ ", color = color, style = MaterialTheme.typography.labelLarge)
+                Text(field.label, color = color, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        @Composable fun ink(field: HomeSummary) = if (selected == field) Color.White else summaryColor(field)
         Surface(Modifier.fillMaxWidth().padding(vertical = 6.dp), shape = BudgetStyle.card,
             color = palette.surface, shadowElevation = 1.dp) {
-            Column {
+                Column(Modifier.padding(6.dp)) {
                 val sales = HomeSummary.SALES
                 Column(Modifier.align(Alignment.End).padding(end = 12.dp).then(tab(sales))
                     .heightIn(min = 48.dp), verticalArrangement = Arrangement.Center) {
-                    Row(Modifier.background(palette.surfaceVariant, BudgetStyle.card)
+                    Row(Modifier
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(sales.label, style = MaterialTheme.typography.labelLarge, color = palette.primary)
+                        SummaryLabel(sales, ink(sales))
                         Text(stringResource(R.string.entry_amount_won, money(sales.amount(totals))),
-                            style = MaterialTheme.typography.labelLarge, color = palette.primary)
+                            style = MaterialTheme.typography.labelLarge, color = ink(sales))
                     }
-                    if (selected == sales) Spacer(Modifier.align(Alignment.CenterHorizontally)
-                        .size(36.dp, 2.dp).background(palette.primary))
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val fields = HomeSummary.entries.take(3)
@@ -176,30 +187,24 @@ internal fun Home(
                             fields.forEach { field ->
                                 Row(Modifier.fillMaxWidth().then(tab(field)).heightIn(min = 48.dp)
                                     .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(field.label, color = palette.onSurfaceVariant)
+                                    SummaryLabel(field, ink(field))
                                     Text(stringResource(R.string.entry_amount_won, money(field.amount(totals))),
                                         Modifier.weight(1f).padding(start = 8.dp), textAlign = TextAlign.End,
-                                        fontWeight = FontWeight.Bold, color = summaryColor(field))
+                                        fontWeight = FontWeight.Bold, color = ink(field))
                                 }
-                                HorizontalDivider(thickness = if (selected == field) 2.dp else 0.5.dp,
-                                    color = if (selected == field) summaryColor(field) else palette.outlineVariant)
                             }
                         }
                     } else {
                         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                            fields.forEachIndexed { index, summary ->
-                                if (index > 0) VerticalDivider(Modifier.padding(bottom = 14.dp), thickness = 0.5.dp)
-                                val tint = summaryColor(summary)
-                                Column(Modifier.weight(1f).fillMaxHeight().then(tab(summary)).heightIn(min = 56.dp),
+                            fields.forEach { summary ->
+                                val tint = ink(summary)
+                                Column(Modifier.weight(1f).fillMaxHeight().then(tab(summary)).heightIn(min = 66.dp).padding(vertical = 6.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(summary.label, style = MaterialTheme.typography.labelLarge, color = palette.onSurfaceVariant)
+                                    SummaryLabel(summary, ink(summary))
                                     Text(stringResource(R.string.entry_amount_won, money(summary.amount(totals))),
                                         Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 3.dp),
                                         color = tint, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold,
                                         lineHeight = 20.sp, maxLines = 1, autoSize = TextAutoSize.StepBased(12.sp, 17.sp, 0.5.sp))
-                                    Spacer(Modifier.weight(1f))
-                                    Spacer(Modifier.fillMaxWidth().height(2.dp)
-                                        .background(if (selected == summary) tint else Color.Transparent))
                                 }
                             }
                         }
@@ -209,7 +214,7 @@ internal fun Home(
         }
         key(month, query, selected) {
             EntryList(visible, categories, methods, if (selected == HomeSummary.BALANCE) null else edit,
-                flatHome = true, dailyRows = matched, salesOnly = selected == HomeSummary.SALES)
+                flatHome = true, balance = selected == HomeSummary.BALANCE, dailyRows = matched, salesOnly = selected == HomeSummary.SALES)
         }
     }
     if (searchOpen) {
@@ -239,13 +244,19 @@ internal fun EntryList(
     flatHome: Boolean = false,
     dailyRows: List<BudgetEntry> = entries, salesOnly: Boolean = false,
     calendar: Boolean = false,
+    balance: Boolean = false,
     header: @Composable () -> Unit = {}
 ) {
     val categoryNames = remember(categories) { categories.associate { it.id to it.name } }
     val methodNames = remember(methods) { methods.associate { it.id to it.name } }
     var viewing by rememberSaveable { mutableStateOf<String?>(null) }
     val byDay = remember(dailyRows) { dailyRows.groupBy { it.day } }
-    LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+    // 홈은 추가 버튼 위까지 스크롤 영역을 제한해 중간 행의 금액도 가리지 않는다.
+    val homeList = flatHome && !calendar
+    LazyColumn(
+        modifier = if (homeList) Modifier.padding(bottom = 72.dp) else Modifier,
+        contentPadding = PaddingValues(bottom = if (homeList) 8.dp else 88.dp)
+    ) {
         if (!flatHome || calendar) item(key = "filters", contentType = "filters") { header() }
         if (entries.isEmpty()) item(key = "empty") {
             Text(stringResource(R.string.budget_empty), Modifier.padding(vertical = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -256,9 +267,7 @@ internal fun EntryList(
                 if (flatHome) {
                     val date = LocalDate.ofEpochDay(day)
                     val totals = monthTotals(byDay[day].orEmpty(), YearMonth.from(date))
-                    Column(Modifier.fillMaxWidth().padding(top = 12.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
-                        .padding(horizontal = 14.dp, vertical = 9.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp, start = 4.dp, end = 4.dp)) {
                         Text(date.format(homeDayFormatter), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         SummaryAmounts(totals, if (salesOnly) listOf(HomeSummary.SALES) else HomeSummary.entries.take(3), amountsOnly = !salesOnly)
                     }
@@ -269,7 +278,41 @@ internal fun EntryList(
                     HorizontalDivider(Modifier.padding(start = BudgetStyle.gap).weight(1f))
                 }
             }
-            items(dayEntries, key = { it.id }) { entry ->
+            // 정산은 합계 탭에서만 묶는다. 원본 거래와 집계 대상은 변경하지 않는다.
+            val settlements = if (balance) dayEntries.filter {
+                it.type == TransactionType.SALES.code && categoryNames[it.categoryId]?.trimEnd()?.endsWith("정산") == true
+            } else emptyList()
+            val regular = if (settlements.isEmpty()) dayEntries else dayEntries - settlements.toSet()
+            if (settlements.isNotEmpty()) item(key = "settlement-$day") {
+                var expanded by rememberSaveable { mutableStateOf(false) }
+                val bottom = if (regular.isEmpty()) 14.dp else 0.dp
+                Column(Modifier.clip(RoundedCornerShape(14.dp, 14.dp, bottom, bottom))
+                    .background(MaterialTheme.colorScheme.surface)) {
+                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button,
+                        onClickLabel = if (expanded) "정산 접기" else "정산 펼치기") { expanded = !expanded }
+                        .heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("정산 ${settlements.size}건 " + if (expanded) "▲" else "▼",
+                            Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Text("+${money(settlements.sumOf { it.amount.toBigInteger() })}원",
+                            Modifier.weight(1.2f), color = homeAmountColor(false),
+                            textAlign = TextAlign.End, fontWeight = FontWeight.Bold)
+                    }
+                    if (expanded) settlements.forEach { row ->
+                        HorizontalDivider(thickness = 0.5.dp)
+                        Row(Modifier.fillMaxWidth().padding(14.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(row.description.ifBlank { categoryNames[row.categoryId].orEmpty() }, fontWeight = FontWeight.Bold)
+                                Text(paymentDetails(methodNames[row.paymentMethodId], row.savedAt),
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text("+${money(row.amount)}원", Modifier.weight(1f), textAlign = TextAlign.End,
+                                color = homeAmountColor(false), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (regular.isNotEmpty()) HorizontalDivider(thickness = 0.5.dp)
+                }
+            }
+            items(regular, key = { it.id }) { entry ->
                 // 날짜 아래의 거래 행에서 카테고리·내용·금액 열 비율과 행 여백을 조정한다.
                 val method = methodNames[entry.paymentMethodId]
                 val details = paymentDetails(method, entry.savedAt)
@@ -278,10 +321,12 @@ internal fun EntryList(
                 val category = categoryNames[entry.categoryId] ?: stringResource(R.string.entry_unclassified)
                 val rowAction = if (edit != null) Modifier.clickable(role = Role.Button) { edit(entry.id) } else Modifier
                 // 긴 금액은 행 아래 전체 폭으로 옮겨 내용과 사진 영역을 확보한다.
-                // 첫 헤더와 마지막 행의 모서리만 둥글게 해 행 단위 지연 로딩을 유지한다.
-                val last = entry.id == dayEntries.last().id
+                // 첫 행과 마지막 행의 바깥 모서리만 둥글게 해 지연 로딩을 유지한다.
+                val last = entry.id == regular.last().id
+                val top = if (settlements.isEmpty() && entry.id == regular.first().id) 14.dp else 0.dp
+                val bottom = if (last) 14.dp else 0.dp
                 val rowStyle = if (flatHome) Modifier
-                    .then(if (last && !calendar) Modifier.clip(RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)) else Modifier)
+                    .then(if (!calendar) Modifier.clip(RoundedCornerShape(top, top, bottom, bottom)) else Modifier)
                     .background(MaterialTheme.colorScheme.surface).then(rowAction)
                     .heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 10.dp)
                     else Modifier.padding(bottom = 6.dp).clip(BudgetStyle.card)
@@ -312,9 +357,16 @@ internal fun EntryList(
                             if (!flatHome) Text(entry.description.ifBlank { "" }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Column(Modifier.weight(2f)) {
-                                Text(category,
-                                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                val subtitle = if (flatHome) entrySubtitle(details, entry.description) else details
+                            val home = flatHome && !calendar
+                            Text(if (home) entry.description.ifBlank { category } else category,
+                                style = if (home) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold)
+                            val subtitle = when {
+                                home && (entry.description.isBlank() || entry.description == category) -> details
+                                home -> listOf(category, details).filter { it.isNotBlank() }.joinToString(" · ")
+                                flatHome -> entrySubtitle(details, entry.description)
+                                else -> details
+                            }
                                 if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }

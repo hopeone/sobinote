@@ -62,7 +62,12 @@ internal fun monthTotals(entries: List<BudgetEntry>, month: YearMonth): MonthTot
 
 internal data class EditorSaveResult(val session: String, val keepOpen: Boolean)
 
-class BudgetViewModel(application: Application) : AndroidViewModel(application) {
+class BudgetViewModel internal constructor(
+    application: Application,
+    private val database: BudgetDatabase
+) : AndroidViewModel(application) {
+    // 일반 앱은 기존 파일 DB를 열고 별도 실행 환경에서는 전달한 DB만 사용한다.
+    constructor(application: Application) : this(application, BudgetDatabase.get(application))
     private val preferences = application.getSharedPreferences("budget_settings", 0)
     private val mutableDarkTheme = MutableStateFlow(preferences.getBoolean("dark_theme", false))
     val darkTheme = mutableDarkTheme.asStateFlow()
@@ -72,7 +77,7 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         mutableDarkTheme.value = dark
     }
 
-    private val database = BudgetDatabase.get(application)
+
     private val dao = database.budgetDao()
     val entries = dao.entries().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val mutableError = MutableStateFlow<String?>(null)

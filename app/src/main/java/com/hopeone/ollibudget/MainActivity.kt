@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun BudgetApp(model: BudgetViewModel) {
+internal fun BudgetApp(model: BudgetViewModel, allowSettings: Boolean = true) {
     // 홈의 오늘 동작만 거래내역 달력에 전달한다. 탭을 다시 열어도 사용자가 고른 날짜는 유지한다.
     var todayRequest by rememberSaveable { mutableIntStateOf(0) }
     var requestedDay by rememberSaveable { mutableLongStateOf(java.time.LocalDate.now().toEpochDay()) }
@@ -126,17 +126,18 @@ private fun BudgetApp(model: BudgetViewModel) {
     Scaffold(
         bottomBar = {
             if (currentId == null) BudgetNavigation(tab) {
-                if (model.backupRunning.value) return@BudgetNavigation
+                // 설정 탭을 차단하면 계정 연결 및 백업 화면도 생성되지 않는다.
+                if ((!allowSettings && it == 4) || model.backupRunning.value) return@BudgetNavigation
                 legacy = false
                 fromYear = false
                 tab = it
             }
         },
         floatingActionButton = {
-            if ((tab == 0 && summary.newType != null || (tab == 1 && legacy)) && currentId == null) {
+            if ((tab == 0 || (tab == 1 && legacy)) && currentId == null) {
                 val addEntry = {
                     if (!model.busy.value && model.paymentDefaults.value != null) {
-                        newType = if (tab == 0) checkNotNull(summary.newType) else TransactionType.PURCHASE
+                        newType = if (tab == 0) (summary.newType ?: TransactionType.SALES) else TransactionType.PURCHASE
                         initialDay = null
                         edit(0L)
                     }
@@ -187,7 +188,9 @@ private fun BudgetApp(model: BudgetViewModel) {
                                 openBatch = if (currentId == 0L && type != TransactionType.PURCHASE && initialDay == null) ({
                                     if (!model.busy.value && model.editorResult.value == null) editingId = -1L
                                 }) else null,
-                                selectType = if (tab != 0 && currentId == 0L && initialDay == null) ({ newType = it }) else null,
+                                selectType = if (currentId == 0L && initialDay == null &&
+                                    (tab != 0 || type != TransactionType.DAILY_SALES)) ({ newType = it }) else null,
+                                cashOnly = tab == 0,
                                 initialDay = initialDay
                             )
                         }
