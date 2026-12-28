@@ -268,8 +268,22 @@ internal fun EntryList(
                     val date = LocalDate.ofEpochDay(day)
                     val totals = monthTotals(byDay[day].orEmpty(), YearMonth.from(date))
                     Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp, start = 4.dp, end = 4.dp)) {
-                        Text(date.format(if (salesOnly) salesDayFormatter else homeDayFormatter), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        SummaryAmounts(totals, if (salesOnly) listOf(HomeSummary.SALES) else HomeSummary.entries.take(3), amountsOnly = !salesOnly)
+                        if (balance) {
+                            // 합계만 첫 줄에 날짜와 순금액을 두고, 아래에는 수입·지출의 이름과 금액을 함께 표시한다.
+                            val total = money(totals.balance) + "원"
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(date.format(homeDayFormatter), style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold)
+                                Text(if (totals.balance.signum() > 0) "+$total" else total,
+                                    Modifier.weight(1f).padding(start = 8.dp).semantics { contentDescription = "합계 $total" },
+                                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.End, color = dailyAmountColor(HomeSummary.BALANCE))
+                            }
+                            SummaryAmounts(totals, listOf(HomeSummary.INCOME, HomeSummary.EXPENSE), daily = true)
+                        } else {
+                            Text(date.format(if (salesOnly) salesDayFormatter else homeDayFormatter), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            SummaryAmounts(totals, if (salesOnly) listOf(HomeSummary.SALES) else HomeSummary.entries.take(3), amountsOnly = !salesOnly)
+                        }
                     }
                 } else
                 Row(Modifier.padding(top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -424,23 +438,30 @@ internal fun paymentDetails(name: String?, savedAt: Long?, zone: ZoneId = ZoneId
 
 
 @Composable
-internal fun SummaryAmounts(totals: MonthTotals, fields: List<HomeSummary> = HomeSummary.entries, amountsOnly: Boolean = false) {
+private fun dailyAmountColor(field: HomeSummary): Color {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return when (field) {
+        HomeSummary.INCOME -> if (dark) Color(0xFF90CAF9) else Color(0xFF1565C0)
+        HomeSummary.BALANCE -> if (dark) MaterialTheme.colorScheme.onSurface else Color.Black
+        else -> summaryColor(field)
+    }
+}
+
+@Composable
+internal fun SummaryAmounts(
+    totals: MonthTotals, fields: List<HomeSummary> = HomeSummary.entries,
+    amountsOnly: Boolean = false, daily: Boolean = amountsOnly
+) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
         fields.forEach { field ->
-            // 홈 일별 금액만 파랑·적색·검정으로 통일하고 어두운 테마에서는 밝은 대비색을 쓴다.
-            val tint = if (!amountsOnly) summaryColor(field) else when (field) {
-                HomeSummary.INCOME -> if (MaterialTheme.colorScheme.background.luminance() < 0.5f)
-                    Color(0xFF90CAF9) else Color(0xFF1565C0)
-                HomeSummary.BALANCE -> if (MaterialTheme.colorScheme.background.luminance() < 0.5f)
-                    MaterialTheme.colorScheme.onSurface else Color.Black
-                else -> summaryColor(field)
-            }
+            val tint = if (daily) dailyAmountColor(field) else summaryColor(field)
             // 날짜 헤더에서도 화면 읽기 사용자는 각 금액의 종류를 들을 수 있다.
             val amount = money(field.amount(totals)) + "원"
             val label = "${field.label} $amount"
             Text(if (amountsOnly) amount else label,
                 if (amountsOnly) Modifier.semantics { contentDescription = label } else Modifier, color = tint,
-                style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.End)
+                style = if (daily && !amountsOnly) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                textAlign = TextAlign.End)
         }
     }
 }
