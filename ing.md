@@ -1,4 +1,3 @@
-
 ## 2026-12-28 · 소비노트 v3.1 (버전 코드 21) 촬영용 데모
 
 - app/build.gradle.kts와 app/src/demo에 별도 패키지를 구성했습니다. BudgetViewModel.kt와 MainActivity.kt에서 메모리 장부를 전달하고 촬영 중 설정·백업 진입을 차단합니다. 일반 앱의 패키지명과 버전은 유지했습니다.
